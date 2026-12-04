@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace gullevek\AmazonIncentives\AWS;
 
 use gullevek\AmazonIncentives\Client\Client;
+use gullevek\AmazonIncentives\Client\ClientInterface;
 use gullevek\AmazonIncentives\Config\Config;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 use gullevek\AmazonIncentives\Debug\AmazonDebug;
@@ -44,16 +45,23 @@ class AWS
 
 	/** @var Config Configuration class with all settings */
 	private $config;
+	/** @var ClientInterface|null Injected client, if null a new curl Client is used */
+	private $client;
+	/** @var string|null Fixed timestamp for the currently running request */
+	private $request_timestamp = null;
 
 	/**
 	 * Initialize the main AWS class. This class prepares and sends all the actions
 	 * and returns reponses as defined in in the CreateResponse class
 	 *
-	 * @param Config $config
+	 * @param Config               $config
+	 * @param ClientInterface|null $client Optional client to use instead of the curl Client,
+	 *                                     eg a fake client for testing
 	 */
-	public function __construct(Config $config)
+	public function __construct(Config $config, ?ClientInterface $client = null)
 	{
 		$this->config = $config;
+		$this->client = $client;
 		AmazonDebug::writeLog([__METHOD__ => date('Y-m-d H:m:s.u')]);
 	}
 
@@ -71,6 +79,7 @@ class AWS
 	public function getCode(float $amount, ?string $creation_id = null): CreateResponse
 	{
 		$service_operation = self::CREATE_GIFT_CARD_SERVICE;
+		$this->startRequestTimestamp();
 		$payload = $this->getGiftCardPayload($amount, $creation_id);
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
 		$date_time_string = $this->getTimestamp();
@@ -96,6 +105,7 @@ class AWS
 	public function cancelCode(string $creation_request_id, string $gift_card_id): CancelResponse
 	{
 		$service_operation = self::CANCEL_GIFT_CARD_SERVICE;
+		$this->startRequestTimestamp();
 		$payload = $this->getCancelGiftCardPayload($creation_request_id, $gift_card_id);
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
 		$date_time_string = $this->getTimestamp();
@@ -119,6 +129,7 @@ class AWS
 	public function getBalance(): CreateBalanceResponse
 	{
 		$service_operation = self::GET_AVAILABLE_FUNDS_SERVICE;
+		$this->startRequestTimestamp();
 		$payload = $this->getAvailableFundsPayload();
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
 		$date_time_string = $this->getTimestamp();
@@ -133,13 +144,13 @@ class AWS
 	}
 
 	/**
-	 * return a new curl connection client class
+	 * return the injected client, or a new curl connection client class
 	 *
-	 * @return Client Curl connection Client
+	 * @return ClientInterface Connection Client
 	 */
-	public function newClient(): Client
+	public function newClient(): ClientInterface
 	{
-		return new Client();
+		return $this->client ?? new Client();
 	}
 
 	/**
@@ -175,7 +186,6 @@ class AWS
 		$authorization_value = $this->buildAuthSignature($string_to_sign);
 
 		$secret_key = $this->config->getSecret();
-		$endpoint = $this->config->getEndpoint();
 		$region_name = $this->getRegion();
 
 		$SERVICE_NAME = 'AGCODService';
@@ -196,7 +206,7 @@ class AWS
 			'Service' => $k_service_hexis,
 		]]);
 
-		$url = 'https://' . $endpoint . '/' . $service_operation;
+		$url = $this->config->getEndpointUrl() . '/' . $service_operation;
 		$headers = $this->buildHeaders(
 			$payload,
 			$authorization_value,
@@ -356,7 +366,7 @@ class AWS
 	 */
 	public function getRegion(): string
 	{
-		$endpoint = $this->config->getEndpoint();
+		$endpoint = $this->config->getEndpointHost();
 		// default region
 		$region_name = 'us-east-1';
 
@@ -507,14 +517,28 @@ class AWS
 	}
 
 	/**
+	 * Fix the timestamp for the request that is about to be built.
+	 * All parts of the signature (canonical request, string to sign, x-amz-date header)
+	 * must use the same timestamp, else the signature is invalid if a second
+	 * boundary is crossed while building the request
+	 *
+	 * @return void
+	 */
+	private function startRequestTimestamp(): void
+	{
+		$this->request_timestamp = gmdate('Ymd\THis\Z');
+	}
+
+	/**
 	 * Build timestamp in the format used by AWS services
 	 * eg 20211009\T102030\Z
+	 * Inside a request the same fixed timestamp is returned
 	 *
 	 * @return string date string based on current time. Ymd\THis\Z
 	 */
 	public function getTimestamp()
 	{
-		return gmdate('Ymd\THis\Z');
+		return $this->request_timestamp ?? gmdate('Ymd\THis\Z');
 	}
 
 	/**

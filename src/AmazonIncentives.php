@@ -8,6 +8,7 @@
 namespace gullevek\AmazonIncentives;
 
 use gullevek\AmazonIncentives\AWS\AWS;
+use gullevek\AmazonIncentives\Client\ClientInterface;
 use gullevek\AmazonIncentives\Config\Config;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 use gullevek\AmazonIncentives\Debug\AmazonDebug;
@@ -18,6 +19,10 @@ final class AmazonIncentives
 	 * @var Config
 	 */
 	private $config;
+	/**
+	 * @var ClientInterface|null Optional client to use for all requests
+	 */
+	private $client = null;
 
 	/**
 	 * AmazonGiftCode constructor.
@@ -28,6 +33,7 @@ final class AmazonIncentives
 	 * @param string|null $endpoint Endpoint URL including https://
 	 * @param string|null $currency Currency type. Eg USD, JPY, etc
 	 * @param bool|null $debug      Debug flag
+	 * @param bool|null $allow_insecure Allow http:// endpoints (local mock servers only)
 	 */
 	public function __construct(
 		?string $key = null,
@@ -35,11 +41,12 @@ final class AmazonIncentives
 		?string $partner = null,
 		?string $endpoint = null,
 		?string $currency = null,
-		?bool $debug = null
+		?bool $debug = null,
+		?bool $allow_insecure = null
 	) {
 		// load AWS settings
 		// fail here if settings missing
-		$this->config = new Config($key, $secret, $partner, $endpoint, $currency, $debug);
+		$this->config = new Config($key, $secret, $partner, $endpoint, $currency, $debug, $allow_insecure);
 		// init debug
 		AmazonDebug::setDebug($this->config->getDebug());
 	}
@@ -106,6 +113,7 @@ final class AmazonIncentives
 	 * @param string|null $endpoint Endpoint URL including https://
 	 * @param string|null $currency Currency type. Eg USD, JPY, etc
 	 * @param bool|null $debug      Debug flag
+	 * @param bool|null $allow_insecure Allow http:// endpoints (local mock servers only)
 	 * @return AmazonIncentives     self class
 	 */
 	public static function make(
@@ -114,9 +122,23 @@ final class AmazonIncentives
 		?string $partner = null,
 		?string $endpoint = null,
 		?string $currency = null,
-		?bool $debug = null
+		?bool $debug = null,
+		?bool $allow_insecure = null
 	): AmazonIncentives {
-		return new static($key, $secret, $partner, $endpoint, $currency, $debug);
+		return new static($key, $secret, $partner, $endpoint, $currency, $debug, $allow_insecure);
+	}
+
+	/**
+	 * Set a client to use for all requests instead of the default curl Client.
+	 * Use this to inject a fake client in tests. Set to null to reset.
+	 *
+	 * @param  ClientInterface|null $client Client to use
+	 * @return AmazonIncentives             self class
+	 */
+	public function setClient(?ClientInterface $client): AmazonIncentives
+	{
+		$this->client = $client;
+		return $this;
 	}
 
 	/**
@@ -127,7 +149,7 @@ final class AmazonIncentives
 	 */
 	public function newAWS(): AWS
 	{
-		return new AWS($this->config);
+		return new AWS($this->config, $this->client);
 	}
 
 	/**

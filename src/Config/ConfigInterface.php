@@ -8,8 +8,30 @@ interface ConfigInterface
 {
 	/**
 	 * @return string Returns current set endpoint, without https://
+	 *                If a non default port was set, it is included as host:port
 	 */
 	public function getEndpoint(): string;
+
+	/**
+	 * @return string Endpoint host name only, without port and scheme
+	 */
+	public function getEndpointHost(): string;
+
+	/**
+	 * @return string Full base url for requests including scheme, without trailing slash
+	 */
+	public function getEndpointUrl(): string;
+
+	/**
+	 * @return bool True if plain http endpoints are allowed
+	 */
+	public function getAllowInsecure(): bool;
+
+	/**
+	 * @param  bool            $allow_insecure Allow http endpoints (local mock servers only)
+	 * @return ConfigInterface                 Class interface (self)
+	 */
+	public function setAllowInsecure(bool $allow_insecure): ConfigInterface;
 
 	/**
 	 * @param  string          $endpoint Full endpoint url with https://

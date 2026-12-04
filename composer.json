@@ -9,6 +9,12 @@
             "gullevek\\AmazonIncentives\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "test\\phpUnit\\Support\\": "test/phpUnit/Support/",
+            "test\\mockServer\\": "test/mock-server/"
+        }
+    },
     "authors": [
         {
             "name": "Clemens Schwaighofer",

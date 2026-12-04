@@ -21,6 +21,7 @@ The below keys are searched in the _ENV file for loading
 * AWS_GIFT_CARD_PARTNER_ID
 * AWS_GIFT_CARD_ENDPOINT
 * AWS_GIFT_CARD_CURRENCY
+* AWS_GIFT_CARD_ALLOW_INSECURE (1/0, optional, allow `http://` endpoints for local mock servers, never used for amazon.com hosts)
 * AWS_DEBUG (1/0)
 
 ## How to use
@@ -189,3 +190,40 @@ These direct run tests exist:
 Unit tests have to be run from base folder with
 
 `vendor/bin/phpunit` or `tools/phpunit`
+
+### Local AGCOD mock
+
+AWS emulators like LocalStack, floci or fakecloud do not implement AGCOD, it is not an AWS service.
+A local mock is in `test/mock-server/`:
+
+* `AgcodMockServer.php`: GetAvailableFunds, CreateGiftCard, CancelGiftCard with SigV4 signature check.
+  creationRequestId `F0000`-`F5000` return the same results as the AWS gamma sandbox mock codes,
+  `T0001` returns a throttle error (`Rate exceeded`), every other id returns a deterministic gift card
+* `router.php`: run it as HTTP server
+
+```sh
+php -S 127.0.0.1:8080 test/mock-server/router.php
+```
+
+```sh
+AWS_GIFT_CARD_ENDPOINT=http://127.0.0.1:8080
+AWS_GIFT_CARD_ALLOW_INSECURE=1
+AWS_GIFT_CARD_KEY=mock-key
+AWS_GIFT_CARD_SECRET=mock-secret
+```
+
+Server settings via env: `AGCOD_MOCK_KEY`, `AGCOD_MOCK_SECRET`, `AGCOD_MOCK_CURRENCY`, `AGCOD_MOCK_FUNDS`,
+`AGCOD_MOCK_VERIFY_SIGNATURE` (0 to turn off).
+
+Without network, inject a client:
+
+```php
+use test\phpUnit\Support\FakeClient;
+$agcod = AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', 'https://agcod-v2-gamma.amazon.com', 'JPY')
+    ->setClient(new FakeClient());
+```
+
+Any `ClientInterface` implementation can be set with `setClient()`.
+
+Tests: `test/phpUnit/AgcodFakeClientTest.php` (in process) and `test/phpUnit/AgcodMockHttpServerTest.php`
+(starts `php -S` itself, or uses `AGCOD_MOCK_URL` if set).

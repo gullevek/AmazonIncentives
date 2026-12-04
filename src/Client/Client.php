@@ -49,13 +49,32 @@ class Client implements ClientInterface
 			$this->handleCurlError($url, $err, $message);
 		}
 
-		if (curl_getinfo($handle, CURLINFO_HTTP_CODE) !== self::HTTP_OK) {
-			$err = curl_errno($handle);
+		return $this->processResponse(
+			(string)$result,
+			(int)curl_getinfo($handle, CURLINFO_HTTP_CODE),
+			curl_errno($handle)
+		);
+	}
+
+	/**
+	 * Check the HTTP response. On a non 200 status the Amazon error data is
+	 * extracted from the body and an AmazonErrors exception is thrown
+	 *
+	 * @param  string $result    Response body
+	 * @param  int    $http_code HTTP status code
+	 * @param  int    $err       Transport error number (curl errno), 0 if none
+	 * @return string            Response body on HTTP 200
+	 *
+	 * @throws AmazonErrors
+	 */
+	protected function processResponse(string $result, int $http_code, int $err = 0): string
+	{
+		if ($http_code !== self::HTTP_OK) {
 			AmazonDebug::writeLog(['CURL_REQUEST_RESULT' => $result]);
 			// extract all the error codes from Amazon
 			// note we do not care about result errors here, if json decode fails, just set to empty
 			try {
-				$result_ar = Json::jsonDecode((string)$result);
+				$result_ar = Json::jsonDecode($result);
 			} catch (AmazonErrors $e) {
 				$result_ar = [];
 			}
@@ -103,7 +122,7 @@ class Client implements ClientInterface
 				$err
 			);
 		}
-		return (string)$result;
+		return $result;
 	}
 
 	/**
