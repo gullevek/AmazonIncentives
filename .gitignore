@@ -1,6 +1,5 @@
 vendor
 .phpunit.result.cache
-composer.lock
 **/.env
 **/.target
 .phpunit.cache/

@@ -28,9 +28,21 @@
     "require-dev": {
         "gullevek/dotenv": "^3.0",
         "dg/bypass-finals": "^1.9",
-        "phpstan/phpstan": "^2.1",
-        "phpstan/phpdoc-parser": "^2.1",
-        "phpstan/phpstan-deprecation-rules": "^2.0",
-        "phpunit/phpunit": "^13"
+        "phan/phan": "^6.0",
+		"phpstan/phpstan": "^2.1",
+		"phpstan/phpdoc-parser": "^2.0",
+		"phpstan/phpstan-deprecation-rules": "^2.0",
+        "phpunit/phpunit": "^13.0",
+        "phpcsstandards/php_codesniffer": "^4.0"
+    },
+    "scripts": {
+        "format-check": "vendor/bin/phpcs",
+        "format": "vendor/bin/phpcbf",
+        "phpstan": "vendor/bin/phpstan analyze",
+        "phan": [
+            "@putenv PHAN_DISABLE_XDEBUG_WARN=1",
+            "vendor/bin/phan --progress-bar -C --analyze-twice"
+        ],
+        "test": "@php -d xdebug.mode=coverage vendor/bin/phpunit"
     }
 }
