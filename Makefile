@@ -30,4 +30,16 @@ lint-phpstan: update
 test: update
 	composer test
 
-.PHONY: all update format-check format lint lint-phan lint-phpstan test
+# Line coverage, fails below 100%
+coverage: update
+	composer coverage
+
+# Line coverage HTML report in build/coverage-report
+coverage-report: update
+	composer coverage-report
+
+# Branch/path coverage HTML in build/coverage-branch (Xdebug only, slow)
+coverage-branch: update
+	composer coverage-branch
+
+.PHONY: all update format-check format lint lint-phan lint-phpstan test coverage coverage-report coverage-branch

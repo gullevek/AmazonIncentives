@@ -18,10 +18,5 @@
 			<directory>./src</directory>
 		</include>
 	</source>
-    <coverage>
-		<report>
-			<html outputDirectory="build/coverage-report"/>
-            <text outputFile="php://stdout" showUncoveredFiles="true" showOnlySummary="true"/>
-		</report>
-    </coverage>
+    <!-- coverage reports are set per composer script: coverage, coverage-report, coverage-branch -->
 </phpunit>

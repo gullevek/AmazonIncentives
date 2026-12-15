@@ -92,4 +92,4 @@ jobs:
         echo "AWS_GIFT_CARD_CURRENCY=${AWS_GIFT_CARD_CURRENCY}" >> test/.env;
         echo "AWS_DEBUG=1" >> test/.env;
     - name: Test with phpunit
-      run: phpunit --coverage-text
+      run: composer coverage

@@ -49,6 +49,25 @@
             "@putenv PHAN_DISABLE_XDEBUG_WARN=1",
             "vendor/bin/phan --progress-bar -C --analyze-twice"
         ],
-        "test": "@php -d xdebug.mode=coverage vendor/bin/phpunit"
+        "test": "@php vendor/bin/phpunit --no-coverage",
+        "coverage": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -d xdebug.mode=coverage vendor/bin/phpunit --coverage-clover build/clover.xml --coverage-text --only-summary-for-coverage-text",
+            "@php test/coverage-check.php build/clover.xml 100"
+        ],
+        "coverage-report": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -d xdebug.mode=coverage vendor/bin/phpunit --coverage-html build/coverage-report --coverage-text"
+        ],
+        "coverage-branch": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -d xdebug.mode=coverage vendor/bin/phpunit --path-coverage --coverage-html build/coverage-branch --coverage-cobertura build/cobertura.xml --coverage-text"
+        ]
+    },
+    "scripts-descriptions": {
+        "test": "Run all tests without coverage (fast)",
+        "coverage": "Line coverage, fails if below 100%",
+        "coverage-report": "Line coverage HTML report (build/coverage-report) and per class text summary",
+        "coverage-branch": "Branch and path coverage HTML (build/coverage-branch) and Cobertura XML, Xdebug only, slow"
     }
 }
