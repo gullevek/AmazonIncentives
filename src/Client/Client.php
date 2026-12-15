@@ -82,14 +82,11 @@ class Client implements ClientInterface
 				$result_ar = [];
 			}
 			// if message is 'Rate exceeded', set different error
-			if (($result_ar['message'] ?? '') == 'Rate exceeded') {
+			if (($result_ar['message'] ?? '') === 'Rate exceeded') {
 				$error_status = 'RESEND';
 				$error_code = 'T001';
 				$error_type = 'RateExceeded';
-				$message = (
-					!isset($result_ar['message']) ||
-					!is_string($result_ar['message'])
-				) ? 'Rate exceeded' : $result_ar['message'];
+				$message = 'Rate exceeded';
 			} else {
 				// for all other error messages
 				$error_status = !is_array($result_ar['agcodResponse'] ?? null) ?

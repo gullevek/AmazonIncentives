@@ -549,7 +549,8 @@ class AWS
 	 */
 	public function getDateString()
 	{
-		return substr($this->getTimestamp(), 0, 8);
+		// fully qualified: avoids the namespace fallback branch for frameless functions (PHP 8.4+)
+		return \substr($this->getTimestamp(), 0, 8);
 	}
 
 	/**

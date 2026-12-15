@@ -49,73 +49,35 @@ class Config implements ConfigInterface
 		?bool $debug,
 		?bool $allow_insecure = null
 	) {
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setAccessKey(($key) ?: $this->parseEnv('AWS_GIFT_CARD_KEY'));
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setSecret(($secret) ?: $this->parseEnv('AWS_GIFT_CARD_SECRET'));
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setPartner(($partner) ?: $this->parseEnv('AWS_GIFT_CARD_PARTNER_ID'));
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setEndpoint(($endpoint) ?: $this->parseEnv('AWS_GIFT_CARD_ENDPOINT'));
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setCurrency(($currency) ?: $this->parseEnv('AWS_GIFT_CARD_CURRENCY'));
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setDebug(($debug) ?: $this->parseEnv('AWS_DEBUG'));
-		/**
-		 * @psalm-suppress InvalidScalarArgument
-		 * @phpstan-ignore-next-line
-		 */
-		$this->setAllowInsecure(($allow_insecure) ?: $this->parseEnv('AWS_GIFT_CARD_ALLOW_INSECURE'));
+		$this->setAccessKey($key ?: $this->envString('AWS_GIFT_CARD_KEY'));
+		$this->setSecret($secret ?: $this->envString('AWS_GIFT_CARD_SECRET'));
+		$this->setPartner($partner ?: $this->envString('AWS_GIFT_CARD_PARTNER_ID'));
+		$this->setEndpoint($endpoint ?: $this->envString('AWS_GIFT_CARD_ENDPOINT'));
+		$this->setCurrency($currency ?: $this->envString('AWS_GIFT_CARD_CURRENCY'));
+		$this->setDebug($debug ?: $this->envBool('AWS_DEBUG'));
+		$this->setAllowInsecure($allow_insecure ?: $this->envBool('AWS_GIFT_CARD_ALLOW_INSECURE'));
 	}
 
 	/**
-	 * string key to search, returns entry from _ENV
-	 * if not matchin key, returns empty
+	 * Read a string value from _ENV
 	 *
-	 * @param  string       $key To search in _ENV array
-	 * @return string|bool       Returns either string or true/false (DEBUG flag)
+	 * @param  string $key Key to read from _ENV
+	 * @return string      Value if set and a non empty string, else empty string
 	 */
-	private function parseEnv(string $key)
+	private function envString(string $key): string
 	{
-		$return = '';
-		switch ($key) {
-			case 'AWS_DEBUG':
-			case 'AWS_GIFT_CARD_ALLOW_INSECURE':
-				$return = !empty($_ENV[$key]) ? true : false;
-				break;
-			case 'AWS_GIFT_CARD_KEY':
-			case 'AWS_GIFT_CARD_SECRET':
-			case 'AWS_GIFT_CARD_PARTNER_ID':
-			case 'AWS_GIFT_CARD_ENDPOINT':
-			case 'AWS_GIFT_CARD_CURRENCY':
-				$return = !empty($_ENV[$key]) && is_string($_ENV[$key]) ?
-					$_ENV[$key] : '';
-				break;
-			// parseEnv is private and only called with the keys above
-			// @codeCoverageIgnoreStart
-			default:
-				break;
-			// @codeCoverageIgnoreEnd
-		}
-		return $return;
+		return !empty($_ENV[$key]) && is_string($_ENV[$key]) ? $_ENV[$key] : '';
+	}
+
+	/**
+	 * Read a flag from _ENV
+	 *
+	 * @param  string $key Key to read from _ENV
+	 * @return bool        True if set and not empty (not '', '0', 0, false)
+	 */
+	private function envBool(string $key): bool
+	{
+		return !empty($_ENV[$key]);
 	}
 
 	/**
@@ -216,8 +178,9 @@ class Config implements ConfigInterface
 	 */
 	private function isAmazonHost(string $host): bool
 	{
+		// fully qualified: avoids the namespace fallback branch for frameless functions (PHP 8.4+)
 		return $host === 'amazon.com' ||
-			substr($host, -strlen('.amazon.com')) === '.amazon.com';
+			\substr($host, -\strlen('.amazon.com')) === '.amazon.com';
 	}
 
 	/**

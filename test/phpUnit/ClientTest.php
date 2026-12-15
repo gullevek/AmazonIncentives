@@ -102,6 +102,13 @@ final class ClientTest extends TestCase
 				$unknown,
 			],
 			'non json body' => ['<html>502 Bad Gateway</html>', 502, $unknown],
+			// strict compare: only the exact string is a throttle error
+			'message true is not rate exceeded' => ['{"message":true}', 429, $unknown],
+			'message other case is not rate exceeded' => [
+				'{"message":"rate exceeded"}',
+				429,
+				['status' => 'FAILURE', 'code' => 'E999', 'type' => 'OtherUnknownError', 'message' => 'rate exceeded'],
+			],
 			'empty body' => ['', 0, $unknown],
 		];
 	}

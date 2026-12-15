@@ -39,6 +39,16 @@ final class ConfigEndpointTest extends TestCase
 				'agcod-v2-fe-gamma.amazon.com', 'agcod-v2-fe-gamma.amazon.com',
 				'https://agcod-v2-fe-gamma.amazon.com', 'us-west-2',
 			],
+			'bare amazon.com, http and insecure is still https' => [
+				'http://amazon.com:8080', true,
+				'amazon.com:8080', 'amazon.com',
+				'https://amazon.com:8080', 'us-east-1',
+			],
+			'amazon.com look alike host can be insecure' => [
+				'http://notamazon.com', true,
+				'notamazon.com', 'notamazon.com',
+				'http://notamazon.com', 'us-east-1',
+			],
 			'local http without insecure flag is forced to https' => [
 				'http://127.0.0.1:8080', false,
 				'127.0.0.1:8080', '127.0.0.1',
