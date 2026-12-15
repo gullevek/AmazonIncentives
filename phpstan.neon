@@ -3,6 +3,11 @@
 parameters:
 	tmpDir: %currentWorkingDirectory%/tmp/phpstan-codeblocks-amazon-incentives
 	level: 10
+	# analyse for all supported PHP versions, not only the runtime version
+	# (reports eg functions that do not exist in PHP 8.2), keep in sync with composer.json
+	phpVersion:
+		min: 80200
+		max: 80699
 	paths:
 		- %currentWorkingDirectory%/src
 	excludePaths:

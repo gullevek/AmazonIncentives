@@ -29,7 +29,7 @@ return [
 	// turn color on (-C)
 	"color_issue_messages_if_supported" => true,
 	// set minimum version
-	"minimum_target_php_version" => "7.4",
+	"minimum_target_php_version" => "8.2",
 	// If true, missing properties will be created when
 	// they are first seen. If false, we'll report an
 	// error message.

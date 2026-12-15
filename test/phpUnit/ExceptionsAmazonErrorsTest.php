@@ -42,7 +42,7 @@ final class ExceptionsAmazonErrorsTest extends TestCase
 		// they might be set from previous tests
 		$error_decoded['log_id'] = null;
 		$error_decoded['log'] = [];
-		$this->assertArraysAreEqualIgnoringOrder(
+		$this->assertEquals(
 			[
 				'status' => 'ERROR',
 				'code' => '999',
@@ -60,7 +60,7 @@ final class ExceptionsAmazonErrorsTest extends TestCase
 	public function testFailedAmazonErrorsDecodeExceptionMessag(): void
 	{
 		$error_decoded = AmazonIncentives\Exceptions\AmazonErrors::decodeExceptionMessage('some bad message');
-		$this->assertArraysAreEqualIgnoringOrder(
+		$this->assertEquals(
 			[
 				'status' => '',
 				'code' => '',
