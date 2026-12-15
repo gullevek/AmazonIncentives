@@ -225,6 +225,94 @@ final class ConfigEndpointTest extends TestCase
 			]
 		);
 	}
+
+	/**
+	 * @return array<string,array{0:array<string,mixed>,1:float,2:float}>
+	 */
+	public static function timeoutEnvProvider(): array
+	{
+		// _ENV, expected timeout, expected connect timeout
+		return [
+			'defaults' => [[], 30.0, 5.0],
+			'empty values use defaults' => [
+				['AWS_GIFT_CARD_TIMEOUT' => '', 'AWS_GIFT_CARD_CONNECT_TIMEOUT' => ''], 30.0, 5.0
+			],
+			'from _ENV' => [['AWS_GIFT_CARD_TIMEOUT' => '12.5', 'AWS_GIFT_CARD_CONNECT_TIMEOUT' => '2'], 12.5, 2.0],
+			'only total' => [['AWS_GIFT_CARD_TIMEOUT' => '60'], 60.0, 5.0],
+			'only connect, numeric type' => [['AWS_GIFT_CARD_CONNECT_TIMEOUT' => 1], 30.0, 1.0],
+		];
+	}
+
+	/**
+	 * @param array<string,mixed> $env
+	 */
+	#[Test]
+	#[TestDox('Timeouts from _ENV [$_dataName]')]
+	#[DataProvider('timeoutEnvProvider')]
+	public function testTimeoutEnv(array $env, float $timeout, float $connect_timeout): void
+	{
+		$_ENV = $env;
+		$config = new Config(null, null, null, null, null, null);
+		$this->assertSame([$timeout, $connect_timeout], [$config->getTimeout(), $config->getConnectTimeout()]);
+		$this->assertSame(Config::DEFAULT_TIMEOUT, 30.0);
+		$this->assertSame(Config::DEFAULT_CONNECT_TIMEOUT, 5.0);
+		$_ENV = [];
+	}
+
+	/**
+	 * @return array<string,array{0:array<string,mixed>,1:string}>
+	 */
+	public static function timeoutEnvInvalidProvider(): array
+	{
+		return [
+			'total not numeric' => [['AWS_GIFT_CARD_TIMEOUT' => '30s'], 'AWS_GIFT_CARD_TIMEOUT must be a number in seconds'],
+			'connect not numeric' => [
+				['AWS_GIFT_CARD_CONNECT_TIMEOUT' => 'abc'], 'AWS_GIFT_CARD_CONNECT_TIMEOUT must be a number in seconds'
+			],
+			'total zero' => [['AWS_GIFT_CARD_TIMEOUT' => '0'], 'Timeouts must be larger than 0 seconds'],
+			'connect negative' => [['AWS_GIFT_CARD_CONNECT_TIMEOUT' => '-1'], 'Timeouts must be larger than 0 seconds'],
+		];
+	}
+
+	/**
+	 * @param array<string,mixed> $env
+	 */
+	#[Test]
+	#[TestDox('Invalid timeouts in _ENV fail loudly [$_dataName]')]
+	#[DataProvider('timeoutEnvInvalidProvider')]
+	public function testTimeoutEnvInvalid(array $env, string $message): void
+	{
+		$_ENV = $env;
+		try {
+			$this->expectException(\InvalidArgumentException::class);
+			$this->expectExceptionMessage($message);
+			new Config(null, null, null, null, null, null);
+		} finally {
+			$_ENV = [];
+		}
+	}
+
+	#[Test]
+	#[TestDox('setTimeout sets values, keeps connect timeout if null, rejects values <= 0')]
+	public function testSetTimeout(): void
+	{
+		$_ENV = [];
+		$config = new Config(null, null, null, null, null, null);
+		$this->assertSame($config, $config->setTimeout(10.0, 2.5));
+		$this->assertSame([10.0, 2.5], [$config->getTimeout(), $config->getConnectTimeout()]);
+		$config->setTimeout(0.2);
+		$this->assertSame([0.2, 2.5], [$config->getTimeout(), $config->getConnectTimeout()]);
+		foreach ([[0.0, null], [-1.0, null], [1.0, 0.0], [1.0, -0.5]] as [$timeout, $connect_timeout]) {
+			try {
+				$config->setTimeout($timeout, $connect_timeout);
+				$this->fail('Expected InvalidArgumentException for ' . $timeout . '/' . $connect_timeout);
+			} catch (\InvalidArgumentException $e) {
+				$this->assertSame('Timeouts must be larger than 0 seconds', $e->getMessage());
+			}
+		}
+		// failed calls do not change the values
+		$this->assertSame([0.2, 2.5], [$config->getTimeout(), $config->getConnectTimeout()]);
+	}
 }
 
 // __END__

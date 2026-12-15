@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use gullevek\AmazonIncentives\Client\Client;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
+use test\phpUnit\Support\SilentServer;
 
 /**
  * Client response/error mapping without network and curl transport errors
@@ -167,6 +168,37 @@ final class ClientTest extends TestCase
 			$this->assertSame(['FAILURE', 'C002', 'CurlError'], [$error['status'], $error['code'], $error['type']]);
 			$this->assertStringStartsWith('Unexpected error communicating with AWS: ', $error['message']);
 		}
+	}
+
+	#[Test]
+	#[TestDox('Timeouts default to config defaults or constructor values')]
+	public function testTimeoutValues(): void
+	{
+		$client = new Client();
+		$this->assertSame([30.0, 5.0], [$client->getTimeout(), $client->getConnectTimeout()]);
+		$client = new Client(12.5, 1.5);
+		$this->assertSame([12.5, 1.5], [$client->getTimeout(), $client->getConnectTimeout()]);
+	}
+
+	#[Test]
+	#[TestDox('Request timeout is a T002 RESEND error')]
+	public function testTimeout(): void
+	{
+		$server = new SilentServer();
+		$url = 'http://' . $server->getAddress() . '/CreateGiftCard';
+		$start = microtime(true);
+		try {
+			(new Client(0.2, 0.2))->request($url, [], '{}');
+			$this->fail('Expected AmazonErrors exception');
+		} catch (AmazonErrors $e) {
+			$this->assertSame(CURLE_OPERATION_TIMEOUTED, $e->getCode());
+			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(['RESEND', 'T002', 'Timeout'], [$error['status'], $error['code'], $error['type']]);
+			$this->assertStringStartsWith('Request to AWS timed out (' . $url . ')', $error['message']);
+		} finally {
+			$server->close();
+		}
+		$this->assertLessThan(2.0, microtime(true) - $start, 'Timeout must stop the request early');
 	}
 }
 

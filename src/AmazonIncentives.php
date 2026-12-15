@@ -142,6 +142,25 @@ final class AmazonIncentives
 	}
 
 	/**
+	 * Set request timeouts, overrides AWS_GIFT_CARD_TIMEOUT and AWS_GIFT_CARD_CONNECT_TIMEOUT.
+	 * Defaults: 30 seconds total, 5 seconds connect.
+	 * On a timeout an AmazonErrors exception with T002/RESEND/Timeout is thrown,
+	 * resend with the same creation request id.
+	 *
+	 * @param  float            $timeout         Total request timeout in seconds, must be > 0
+	 * @param  float|null       $connect_timeout Connect timeout in seconds, must be > 0,
+	 *                                           if null the current value is kept
+	 * @return AmazonIncentives                  self class
+	 *
+	 * @throws \InvalidArgumentException if a timeout is not larger than 0
+	 */
+	public function setTimeout(float $timeout, ?float $connect_timeout = null): AmazonIncentives
+	{
+		$this->config->setTimeout($timeout, $connect_timeout);
+		return $this;
+	}
+
+	/**
 	 * wrapper to create new AWS class.
 	 * used in all buy/cancel/get calss
 	 *

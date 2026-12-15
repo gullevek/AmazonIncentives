@@ -22,7 +22,18 @@ The below keys are searched in the _ENV file for loading
 * AWS_GIFT_CARD_ENDPOINT
 * AWS_GIFT_CARD_CURRENCY
 * AWS_GIFT_CARD_ALLOW_INSECURE (1/0, optional, allow `http://` endpoints for local mock servers, never used for amazon.com hosts)
+* AWS_GIFT_CARD_TIMEOUT (seconds, optional, total request timeout, default 30)
+* AWS_GIFT_CARD_CONNECT_TIMEOUT (seconds, optional, connect timeout, default 5)
 * AWS_DEBUG (1/0)
+
+Timeouts can also be set in code, this overrides the _ENV values:
+
+```php
+// total 10 seconds, connect 2 seconds; connect timeout is optional
+$aws_gc = AmazonIncentives::make()->setTimeout(10.0, 2.0)->buyGiftCard((float)$value);
+```
+
+Timeouts must be larger than 0, else an `InvalidArgumentException` is thrown.
 
 ## How to use
 
@@ -112,6 +123,12 @@ to extract the below array from the thrown exception
 
 if code is T001 then this is a request flood error:
 In this case the request has to be resend after a certain waiting period.
+
+### T002
+
+if code is T002 (status RESEND, type Timeout) the request timed out.
+Amazon might have processed it anyway: resend with the **same** creation request id,
+the API returns the already created gift card instead of creating a new one.
 
 ### E999
 

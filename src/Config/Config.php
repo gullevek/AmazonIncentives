@@ -8,6 +8,10 @@ class Config implements ConfigInterface
 {
 	/** @var string Default scheme used for all endpoints */
 	public const DEFAULT_SCHEME = 'https';
+	/** @var float Default total request timeout in seconds */
+	public const DEFAULT_TIMEOUT = 30.0;
+	/** @var float Default connect timeout in seconds */
+	public const DEFAULT_CONNECT_TIMEOUT = 5.0;
 
 	/** @var string Endpoint host (with :port if a non default port was given), without scheme */
 	private $endpoint = '';
@@ -27,6 +31,10 @@ class Config implements ConfigInterface
 	private $currency = '';
 	/** @var bool Debug flag on or off */
 	private $debug = false;
+	/** @var float Total request timeout in seconds */
+	private $timeout = self::DEFAULT_TIMEOUT;
+	/** @var float Connect timeout in seconds */
+	private $connect_timeout = self::DEFAULT_CONNECT_TIMEOUT;
 
 	/**
 	 * @param string|null $key      Access key
@@ -39,6 +47,11 @@ class Config implements ConfigInterface
 	 * @param bool|null   $debug    Debug flag
 	 * @param bool|null   $allow_insecure Allow http:// endpoints, for local mock servers only.
 	 *                              Never applied to *.amazon.com hosts
+	 *
+	 * Timeouts are read from _ENV AWS_GIFT_CARD_TIMEOUT and AWS_GIFT_CARD_CONNECT_TIMEOUT
+	 * (seconds), or set with setTimeout()
+	 *
+	 * @throws \InvalidArgumentException if a timeout in _ENV is not a number larger than 0
 	 */
 	public function __construct(
 		?string $key,
@@ -56,6 +69,30 @@ class Config implements ConfigInterface
 		$this->setCurrency($currency ?: $this->envString('AWS_GIFT_CARD_CURRENCY'));
 		$this->setDebug($debug ?: $this->envBool('AWS_DEBUG'));
 		$this->setAllowInsecure($allow_insecure ?: $this->envBool('AWS_GIFT_CARD_ALLOW_INSECURE'));
+		$this->setTimeout(
+			$this->envFloat('AWS_GIFT_CARD_TIMEOUT') ?? self::DEFAULT_TIMEOUT,
+			$this->envFloat('AWS_GIFT_CARD_CONNECT_TIMEOUT') ?? self::DEFAULT_CONNECT_TIMEOUT
+		);
+	}
+
+	/**
+	 * Read a number from _ENV
+	 *
+	 * @param  string     $key Key to read from _ENV
+	 * @return float|null      Value as float, null if not set or empty
+	 *
+	 * @throws \InvalidArgumentException if set but not numeric
+	 */
+	private function envFloat(string $key): ?float
+	{
+		$value = $_ENV[$key] ?? null;
+		if ($value === null || $value === '') {
+			return null;
+		}
+		if (!\is_numeric($value)) {
+			throw new \InvalidArgumentException($key . ' must be a number in seconds');
+		}
+		return (float)$value;
 	}
 
 	/**
@@ -154,6 +191,46 @@ class Config implements ConfigInterface
 	public function getAllowInsecure(): bool
 	{
 		return $this->allow_insecure;
+	}
+
+	/**
+	 * @return float Total request timeout in seconds
+	 */
+	public function getTimeout(): float
+	{
+		return $this->timeout;
+	}
+
+	/**
+	 * @return float Connect timeout in seconds
+	 */
+	public function getConnectTimeout(): float
+	{
+		return $this->connect_timeout;
+	}
+
+	/**
+	 * Set the request timeouts. On a timeout an AmazonErrors exception with
+	 * T002/RESEND/Timeout is thrown
+	 *
+	 * @param  float           $timeout         Total request timeout in seconds, must be > 0
+	 * @param  float|null      $connect_timeout Connect timeout in seconds, must be > 0,
+	 *                                          if null the current value is kept
+	 * @return ConfigInterface                  Class interface (self)
+	 *
+	 * @throws \InvalidArgumentException if a timeout is not larger than 0
+	 */
+	public function setTimeout(float $timeout, ?float $connect_timeout = null): ConfigInterface
+	{
+		if ($timeout <= 0 || ($connect_timeout !== null && $connect_timeout <= 0)) {
+			throw new \InvalidArgumentException('Timeouts must be larger than 0 seconds');
+		}
+		$this->timeout = $timeout;
+		if ($connect_timeout !== null) {
+			$this->connect_timeout = $connect_timeout;
+		}
+
+		return $this;
 	}
 
 	/**

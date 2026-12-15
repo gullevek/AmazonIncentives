@@ -15,6 +15,7 @@ use gullevek\AmazonIncentives\Client\Client;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 use test\mockServer\AgcodMockServer;
 use test\phpUnit\Support\FakeClient;
+use test\phpUnit\Support\SilentServer;
 
 /**
  * Full flow tests against the local AGCOD mock, in process (no network).
@@ -181,6 +182,42 @@ final class AgcodFakeClientTest extends TestCase
 		$client = $agcod->newAWS()->newClient();
 		$this->assertInstanceOf(Client::class, $client);
 		$this->assertNotInstanceOf(FakeClient::class, $client);
+	}
+
+	#[Test]
+	#[TestDox('setTimeout is passed to the curl client, invalid values are rejected')]
+	public function testSetTimeout(): void
+	{
+		$agcod = AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', self::ENDPOINT, 'JPY', false);
+		$client = $agcod->newAWS()->newClient();
+		$this->assertInstanceOf(Client::class, $client);
+		$this->assertSame([30.0, 5.0], [$client->getTimeout(), $client->getConnectTimeout()]);
+
+		$this->assertSame($agcod, $agcod->setTimeout(10.0, 2.0));
+		$client = $agcod->newAWS()->newClient();
+		$this->assertInstanceOf(Client::class, $client);
+		$this->assertSame([10.0, 2.0], [$client->getTimeout(), $client->getConnectTimeout()]);
+
+		$this->expectException(\InvalidArgumentException::class);
+		$agcod->setTimeout(0.0);
+	}
+
+	#[Test]
+	#[TestDox('Timeout end to end: buy gift card against a silent server throws T002 RESEND')]
+	public function testTimeoutEndToEnd(): void
+	{
+		$server = new SilentServer();
+		try {
+			AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', 'http://' . $server->getAddress(), 'JPY', false, true)
+				->setTimeout(0.2)
+				->buyGiftCard(500.0, 'Partner_timeout');
+			$this->fail('Expected AmazonErrors exception');
+		} catch (AmazonErrors $e) {
+			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(['RESEND', 'T002', 'Timeout'], [$error['status'], $error['code'], $error['type']]);
+		} finally {
+			$server->close();
+		}
 	}
 }
 

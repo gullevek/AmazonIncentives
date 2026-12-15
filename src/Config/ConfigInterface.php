@@ -34,6 +34,24 @@ interface ConfigInterface
 	public function setAllowInsecure(bool $allow_insecure): ConfigInterface;
 
 	/**
+	 * @return float Total request timeout in seconds
+	 */
+	public function getTimeout(): float;
+
+	/**
+	 * @return float Connect timeout in seconds
+	 */
+	public function getConnectTimeout(): float;
+
+	/**
+	 * @param  float           $timeout         Total request timeout in seconds, must be > 0
+	 * @param  float|null      $connect_timeout Connect timeout in seconds, must be > 0,
+	 *                                          if null the current value is kept
+	 * @return ConfigInterface                  Class interface (self)
+	 */
+	public function setTimeout(float $timeout, ?float $connect_timeout = null): ConfigInterface;
+
+	/**
 	 * @param  string          $endpoint Full endpoint url with https://
 	 * @return ConfigInterface           Class interface (self)
 	 */

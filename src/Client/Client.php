@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace gullevek\AmazonIncentives\Client;
 
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
+use gullevek\AmazonIncentives\Config\Config;
 use gullevek\AmazonIncentives\Debug\AmazonDebug;
 use gullevek\AmazonIncentives\Handle\Json;
 
@@ -12,6 +13,39 @@ class Client implements ClientInterface
 {
 	/** @var int instead of JsonResponse::HTTP_OK */
 	private const HTTP_OK = 200;
+
+	/** @var float Total request timeout in seconds */
+	private $timeout = Config::DEFAULT_TIMEOUT;
+	/** @var float Connect timeout in seconds */
+	private $connect_timeout = Config::DEFAULT_CONNECT_TIMEOUT;
+
+	/**
+	 * @param float $timeout         Total request timeout in seconds
+	 * @param float $connect_timeout Connect timeout in seconds
+	 */
+	public function __construct(
+		float $timeout = Config::DEFAULT_TIMEOUT,
+		float $connect_timeout = Config::DEFAULT_CONNECT_TIMEOUT
+	) {
+		$this->timeout = $timeout;
+		$this->connect_timeout = $connect_timeout;
+	}
+
+	/**
+	 * @return float Total request timeout in seconds
+	 */
+	public function getTimeout(): float
+	{
+		return $this->timeout;
+	}
+
+	/**
+	 * @return float Connect timeout in seconds
+	 */
+	public function getConnectTimeout(): float
+	{
+		return $this->connect_timeout;
+	}
 
 	/**
 	 * Makes an request to the target url via curl
@@ -44,6 +78,10 @@ class Client implements ClientInterface
 		// curl_setopt($handle, CURLOPT_FAILONERROR, true);
 		curl_setopt($handle, CURLOPT_POSTFIELDS, $params);
 		curl_setopt($handle, CURLOPT_RETURNTRANSFER, true);
+		// millisecond timeouts, NOSIGNAL is needed for timeouts below one second
+		curl_setopt($handle, CURLOPT_NOSIGNAL, true);
+		curl_setopt($handle, CURLOPT_TIMEOUT_MS, (int)\round($this->timeout * 1000));
+		curl_setopt($handle, CURLOPT_CONNECTTIMEOUT_MS, (int)\round($this->connect_timeout * 1000));
 		$result = curl_exec($handle);
 
 		if ($result === false) {
@@ -136,10 +174,21 @@ class Client implements ClientInterface
 	 */
 	private function handleCurlError(string $url, int $errno, string $message): void
 	{
+		// timeout: the request might have been processed by Amazon, resend with
+		// the same creation request id (idempotent) to get the result
+		if ($errno === CURLE_OPERATION_TIMEOUTED) {
+			throw AmazonErrors::getError(
+				'RESEND',
+				'T002',
+				'Timeout',
+				'Request to AWS timed out (' . $url . '). It might have been processed, '
+					. 'resend with the same creation request id. [' . $message . ']',
+				$errno
+			);
+		}
 		switch ($errno) {
 			case CURLE_COULDNT_CONNECT:
 			case CURLE_COULDNT_RESOLVE_HOST:
-			case CURLE_OPERATION_TIMEOUTED:
 				$message = 'Could not connect to AWS (' . $url . '). Please check your '
 					. 'internet connection and try again. [' . $message . ']';
 				break;

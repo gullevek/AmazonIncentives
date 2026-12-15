@@ -145,12 +145,13 @@ class AWS
 
 	/**
 	 * return the injected client, or a new curl connection client class
+	 * with the timeouts from the config
 	 *
 	 * @return ClientInterface Connection Client
 	 */
 	public function newClient(): ClientInterface
 	{
-		return $this->client ?? new Client();
+		return $this->client ?? new Client($this->config->getTimeout(), $this->config->getConnectTimeout());
 	}
 
 	/**
