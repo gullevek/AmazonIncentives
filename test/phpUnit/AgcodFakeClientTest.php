@@ -111,6 +111,7 @@ final class AgcodFakeClientTest extends TestCase
 			'F4000 resend' => ['F4000', 'RESEND', 'F400', 'SystemTemporarilyUnavailable'],
 			'F5000 unknown' => ['F5000', 'FAILURE', 'F500', 'GeneralError'],
 			'T0001 throttle' => ['T0001', 'RESEND', 'T001', 'RateExceeded'],
+			'M0001 malformed success' => ['M0001', 'FAILURE', 'E001', 'InvalidResponse'],
 		];
 	}
 
@@ -139,6 +140,8 @@ final class AgcodFakeClientTest extends TestCase
 		$this->assertSame('SUCCESS', $card->getStatus());
 		$this->assertSame('ZYXW-VUTS-RQPO', $card->getClaimCode());
 		$this->assertSame('ABC123ZYX987', $card->getId());
+		// sandbox F0000 returns gcExpirationDate null
+		$this->assertSame('', $card->getExpirationDate());
 	}
 
 	#[Test]

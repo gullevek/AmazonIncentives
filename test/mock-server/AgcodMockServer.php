@@ -14,6 +14,7 @@
  * - creationRequestId F0000..F5000 return the same answers as the AWS gamma
  *   sandbox mock codes (see test/agcod_http_return_samples.md)
  * - creationRequestId T0001 returns a throttle error (HTTP 429, "Rate exceeded")
+ * - creationRequestId M0001 returns a malformed HTTP 200 response (cardInfo missing)
  * - any other creationRequestId returns a deterministic gift card, so the same
  *   id always returns the same card (idempotent like the real API)
  */
@@ -172,6 +173,15 @@ final class AgcodMockServer
 		$value = is_array($payload['value'] ?? null) ? $payload['value'] : [];
 		$amount = (float)($value['amount'] ?? 0);
 		$currency = is_string($value['currencyCode'] ?? null) ? $value['currencyCode'] : '';
+		// malformed success response, cardInfo missing
+		if ($request_id === 'M0001') {
+			return $this->json(200, [
+				'creationRequestId' => 'M0001',
+				'gcClaimCode' => 'ZYXW-VUTS-RQPO',
+				'gcId' => 'ABC123ZYX987',
+				'status' => 'SUCCESS',
+			]);
+		}
 		// sandbox F0000 sample has fixed data
 		if ($request_id === 'F0000') {
 			return $this->json(200, [

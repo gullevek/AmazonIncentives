@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace gullevek\AmazonIncentives\Response;
 
 use gullevek\AmazonIncentives\Debug\AmazonDebug;
+use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 
 class CreateBalanceResponse
 {
@@ -23,6 +24,8 @@ class CreateBalanceResponse
 	 * Response constructor for requesting account funds status
 	 *
 	 * @param array<mixed> $json_response JSON response from web request to AWS
+	 *
+	 * @throws AmazonErrors if the response data is missing fields or has wrong types
 	 */
 	public function __construct(array $json_response)
 	{
@@ -97,30 +100,18 @@ class CreateBalanceResponse
 	 *
 	 * @param  array<mixed>          $json_response JSON response as array
 	 * @return CreateBalanceResponse                Return self object
+	 *
+	 * @throws AmazonErrors if the response data is missing fields or has wrong types
 	 */
 	public function parseJsonResponse(array $json_response): self
 	{
-		if (
-			is_array($json_response['availableFunds']) &&
-			array_key_exists('amount', $json_response['availableFunds']) &&
-			is_numeric($json_response['availableFunds']['amount'])
-		) {
-			$this->amount = (float)$json_response['availableFunds']['amount'];
-		}
-		if (
-			is_array($json_response['availableFunds']) &&
-			array_key_exists('currencyCode', $json_response['availableFunds']) &&
-			is_string($json_response['availableFunds']['currencyCode'])
-		) {
-			$this->currency = $json_response['availableFunds']['currencyCode'];
-		}
+		$funds = ResponseValue::requireArray($json_response, 'availableFunds');
+
+		$this->amount = ResponseValue::requireFloat($funds, 'amount', 'availableFunds');
+		$this->currency = ResponseValue::requireString($funds, 'currencyCode', 'availableFunds');
 		// SUCCESS, FAILURE, RESEND
-		if (array_key_exists('status', $json_response)) {
-			$this->status = $json_response['status'];
-		}
-		if (array_key_exists('timestamp', $json_response)) {
-			$this->timestamp = $json_response['timestamp'];
-		}
+		$this->status = ResponseValue::requireString($json_response, 'status');
+		$this->timestamp = ResponseValue::requireString($json_response, 'timestamp');
 
 		return $this;
 	}

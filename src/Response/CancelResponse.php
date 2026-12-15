@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace gullevek\AmazonIncentives\Response;
 
 use gullevek\AmazonIncentives\Debug\AmazonDebug;
+use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 
 class CancelResponse
 {
@@ -21,6 +22,8 @@ class CancelResponse
 	 * Response constructor for canceling gitf cards
 	 *
 	 * @param array<mixed> $json_response JSON response from web request to AWS
+	 *
+	 * @throws AmazonErrors if the response data is missing fields or has wrong types
 	 */
 	public function __construct(array $json_response)
 	{
@@ -84,19 +87,15 @@ class CancelResponse
 	 *
 	 * @param  array<mixed>   $json_response JSON response as array
 	 * @return CancelResponse                Return self object
+	 *
+	 * @throws AmazonErrors if the response data is missing fields or has wrong types
 	 */
 	public function parseJsonResponse(array $json_response): self
 	{
-		if (array_key_exists('gcId', $json_response)) {
-			$this->id = $json_response['gcId'];
-		}
-		if (array_key_exists('creationRequestId', $json_response)) {
-			$this->creation_request_id = $json_response['creationRequestId'];
-		}
+		$this->id = ResponseValue::requireString($json_response, 'gcId');
+		$this->creation_request_id = ResponseValue::requireString($json_response, 'creationRequestId');
 		// SUCCESS, FAILURE, RESEND
-		if (array_key_exists('status', $json_response)) {
-			$this->status = $json_response['status'];
-		}
+		$this->status = ResponseValue::requireString($json_response, 'status');
 
 		return $this;
 	}

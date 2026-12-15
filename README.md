@@ -118,7 +118,8 @@ if code is E999 some other critical error has happened
 
 ### E001
 
-if code is E001 if the return create/cancel/check calls is not an array
+if code is E001 the response data from Amazon is malformed: a required field is missing or has the wrong type.
+Type is `InvalidResponse`, the message names the field, eg `Invalid response: 'cardInfo.value.amount' is missing`
 
 ### C001
 
@@ -198,7 +199,8 @@ A local mock is in `test/mock-server/`:
 
 * `AgcodMockServer.php`: GetAvailableFunds, CreateGiftCard, CancelGiftCard with SigV4 signature check.
   creationRequestId `F0000`-`F5000` return the same results as the AWS gamma sandbox mock codes,
-  `T0001` returns a throttle error (`Rate exceeded`), every other id returns a deterministic gift card
+  `T0001` returns a throttle error (`Rate exceeded`), `M0001` returns a malformed success response,
+  every other id returns a deterministic gift card
 * `router.php`: run it as HTTP server
 
 ```sh
