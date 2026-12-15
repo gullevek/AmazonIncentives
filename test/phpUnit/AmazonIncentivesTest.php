@@ -68,13 +68,7 @@ final class AmazonIncentivesTest extends TestCase
 			//     'expected_error' => 'T001',
 			//     'expected_type' => 'RateExceeded'
 			// ],
-			// other error
-			'E999 error' => [
-				'url' => 'https://www.yahoo.co.jp',
-				'expected_status' => 'FAILURE',
-				'expected_error' => 'E999',
-				'expected_type' => 'OtherUnknownError'
-			]
+			// other error (E999) is tested without network in ClientTest
 		];
 	}
 

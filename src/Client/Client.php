@@ -26,6 +26,8 @@ class Client implements ClientInterface
 	public function request(string $url, array $headers, $params): string
 	{
 		$handle = curl_init($url);
+		// curl_init only returns false on internal curl failures, cannot be triggered in tests
+		// @codeCoverageIgnoreStart
 		if ($handle === false) {
 			// throw Error here with all codes
 			throw AmazonErrors::getError(
@@ -36,6 +38,7 @@ class Client implements ClientInterface
 				0
 			);
 		}
+		// @codeCoverageIgnoreEnd
 		curl_setopt($handle, CURLOPT_POST, true);
 		curl_setopt($handle, CURLOPT_HTTPHEADER, $headers);
 		// curl_setopt($handle, CURLOPT_FAILONERROR, true);
@@ -143,12 +146,15 @@ class Client implements ClientInterface
 				$message = 'Could not connect to AWS (' . $url . '). Please check your '
 					. 'internet connection and try again. [' . $message . ']';
 				break;
+			// needs a TLS server with an untrusted certificate, cannot be triggered locally
+			// @codeCoverageIgnoreStart
 			case CURLE_SSL_PEER_CERTIFICATE:
 				$message = 'Could not verify AWS SSL certificate. Please make sure '
 					. 'that your network is not intercepting certificates. '
 					. '(Try going to ' . $url . 'in your browser.) '
 					. '[' . $message . ']';
 				break;
+			// @codeCoverageIgnoreEnd
 			case 0:
 			default:
 				$message = 'Unexpected error communicating with AWS: ' . $message;

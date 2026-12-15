@@ -109,8 +109,11 @@ class Config implements ConfigInterface
 				$return = !empty($_ENV[$key]) && is_string($_ENV[$key]) ?
 					$_ENV[$key] : '';
 				break;
+			// parseEnv is private and only called with the keys above
+			// @codeCoverageIgnoreStart
 			default:
 				break;
+			// @codeCoverageIgnoreEnd
 		}
 		return $return;
 	}

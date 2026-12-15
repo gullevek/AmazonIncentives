@@ -13,6 +13,7 @@ use gullevek\AmazonIncentives\Config\Config;
 use gullevek\AmazonIncentives\AWS\AWS;
 
 #[CoversClass(Config::class)]
+#[CoversClass(AWS::class)]
 #[TestDox("\gullevek\AmazonIncentives\Config endpoint parsing")]
 final class ConfigEndpointTest extends TestCase
 {
@@ -105,6 +106,114 @@ final class ConfigEndpointTest extends TestCase
 		$config->setAllowInsecure(false);
 		$this->assertSame('https://127.0.0.1:9000', $config->getEndpointUrl());
 		$_ENV = [];
+	}
+
+	/**
+	 * @return array<string,array{0:array<string,mixed>,1:array<int,mixed>,2:array<string,mixed>}>
+	 */
+	public static function settingsProvider(): array
+	{
+		$env = [
+			'AWS_GIFT_CARD_KEY' => 'env-key',
+			'AWS_GIFT_CARD_SECRET' => 'env-secret',
+			'AWS_GIFT_CARD_PARTNER_ID' => 'env-partner',
+			'AWS_GIFT_CARD_ENDPOINT' => 'https://agcod-v2-eu-gamma.amazon.com',
+			'AWS_GIFT_CARD_CURRENCY' => 'EUR',
+			'AWS_DEBUG' => '1',
+		];
+		$parameters = ['key', 'secret', 'partner', 'https://agcod-v2-fe.amazon.com', 'JPY', true];
+		// _ENV, constructor parameters, expected values
+		return [
+			'nothing set' => [
+				[],
+				[null, null, null, null, null, null],
+				['key' => '', 'secret' => '', 'partner' => '', 'endpoint' => '', 'currency' => '', 'debug' => false],
+			],
+			'from parameters' => [
+				[],
+				$parameters,
+				[
+					'key' => 'key', 'secret' => 'secret', 'partner' => 'partner',
+					'endpoint' => 'agcod-v2-fe.amazon.com', 'currency' => 'JPY', 'debug' => true
+				],
+			],
+			'from _ENV' => [
+				$env,
+				[null, null, null, null, null, null],
+				[
+					'key' => 'env-key', 'secret' => 'env-secret', 'partner' => 'env-partner',
+					'endpoint' => 'agcod-v2-eu-gamma.amazon.com', 'currency' => 'EUR', 'debug' => true
+				],
+			],
+			'parameters override _ENV' => [
+				$env,
+				$parameters,
+				[
+					'key' => 'key', 'secret' => 'secret', 'partner' => 'partner',
+					'endpoint' => 'agcod-v2-fe.amazon.com', 'currency' => 'JPY', 'debug' => true
+				],
+			],
+			'non string _ENV values are ignored' => [
+				[
+					'AWS_GIFT_CARD_KEY' => ['array'],
+					'AWS_GIFT_CARD_SECRET' => 123,
+					'AWS_GIFT_CARD_PARTNER_ID' => true,
+					'AWS_GIFT_CARD_ENDPOINT' => null,
+					'AWS_GIFT_CARD_CURRENCY' => 1.5,
+					'AWS_DEBUG' => '0',
+				],
+				[null, null, null, null, null, null],
+				['key' => '', 'secret' => '', 'partner' => '', 'endpoint' => '', 'currency' => '', 'debug' => false],
+			],
+		];
+	}
+
+	/**
+	 * @param array<string,mixed> $env
+	 * @param array<int,mixed>    $parameters
+	 * @param array<string,mixed> $expected
+	 */
+	#[Test]
+	#[TestDox('Config values [$_dataName]')]
+	#[DataProvider('settingsProvider')]
+	public function testSettings(array $env, array $parameters, array $expected): void
+	{
+		$_ENV = $env;
+		$config = new Config(...$parameters);
+		$this->assertSame(
+			$expected,
+			[
+				'key' => $config->getAccessKey(),
+				'secret' => $config->getSecret(),
+				'partner' => $config->getPartner(),
+				'endpoint' => $config->getEndpoint(),
+				'currency' => $config->getCurrency(),
+				'debug' => $config->getDebug(),
+			]
+		);
+		$_ENV = [];
+	}
+
+	#[Test]
+	#[TestDox('Setters change values and return self')]
+	public function testSetters(): void
+	{
+		$_ENV = [];
+		$config = new Config(null, null, null, null, null, null);
+		$this->assertSame($config, $config->setAccessKey('k'));
+		$this->assertSame($config, $config->setSecret('s'));
+		$this->assertSame($config, $config->setPartner('p'));
+		$this->assertSame($config, $config->setCurrency('USD'));
+		$this->assertSame($config, $config->setDebug(true));
+		$this->assertSame($config, $config->setEndpoint('https://agcod-v2.amazon.com'));
+		$this->assertSame($config, $config->setAllowInsecure(true));
+		$this->assertSame(
+			['k', 's', 'p', 'USD', true, 'agcod-v2.amazon.com', true],
+			[
+				$config->getAccessKey(), $config->getSecret(), $config->getPartner(),
+				$config->getCurrency(), $config->getDebug(), $config->getEndpoint(), $config->getAllowInsecure(),
+			]
+		);
 	}
 }
 
