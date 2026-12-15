@@ -43,6 +43,7 @@ $aws_gc->getCreationRequestId();
 // the one below must be printed to the user
 $aws_gc->getClaimCode();
 // check status (SUCCESS/RESEND/FAILURE)
+// constants: ResponseValue::STATUS_SUCCESS, STATUS_RESEND, STATUS_FAILURE
 $aws_gc->getStatus();
 // others:
 // getAmount, getCurrency
@@ -118,7 +119,8 @@ if code is E999 some other critical error has happened
 
 ### E001
 
-if code is E001 the response data from Amazon is malformed: a required field is missing or has the wrong type.
+if code is E001 the response data from Amazon is malformed: a required field is missing, has the wrong type
+or `status` is not one of SUCCESS, FAILURE, RESEND.
 Type is `InvalidResponse`, the message names the field, eg `Invalid response: 'cardInfo.value.amount' is missing`
 
 ### C001

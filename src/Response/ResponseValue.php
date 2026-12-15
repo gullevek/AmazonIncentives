@@ -17,6 +17,52 @@ final class ResponseValue
 	public const ERROR_CODE = 'E001';
 	/** @var string Error type for invalid response data */
 	public const ERROR_TYPE = 'InvalidResponse';
+	/** @var string Request was successful */
+	public const STATUS_SUCCESS = 'SUCCESS';
+	/** @var string Request failed */
+	public const STATUS_FAILURE = 'FAILURE';
+	/** @var string Request should be resent */
+	public const STATUS_RESEND = 'RESEND';
+	/** @var array<int,string> All valid AGCOD status values */
+	public const STATUS_VALUES = [self::STATUS_SUCCESS, self::STATUS_FAILURE, self::STATUS_RESEND];
+
+	/**
+	 * Get a required string value that must be one of the allowed values
+	 *
+	 * @param  array<mixed>      $data    Data block to read from
+	 * @param  string            $key     Key to read
+	 * @param  array<int,string> $allowed Allowed values, compared case sensitive
+	 * @param  string            $path    Path of the data block for error messages
+	 * @return string
+	 *
+	 * @throws AmazonErrors
+	 */
+	public static function requireOneOf(array $data, string $key, array $allowed, string $path = ''): string
+	{
+		$value = self::requireString($data, $key, $path);
+		if (!\in_array($value, $allowed, true)) {
+			throw self::error(
+				'Invalid response: \'' . self::fieldName($path, $key) . '\' must be one of '
+				. \implode(', ', $allowed) . ', got \'' . $value . '\''
+			);
+		}
+		return $value;
+	}
+
+	/**
+	 * Get the required AGCOD status: SUCCESS, FAILURE or RESEND
+	 *
+	 * @param  array<mixed> $data Data block to read from
+	 * @param  string       $key  Key to read, default status
+	 * @param  string       $path Path of the data block for error messages
+	 * @return string
+	 *
+	 * @throws AmazonErrors
+	 */
+	public static function requireStatus(array $data, string $key = 'status', string $path = ''): string
+	{
+		return self::requireOneOf($data, $key, self::STATUS_VALUES, $path);
+	}
 
 	/**
 	 * Get a required array (JSON object) value

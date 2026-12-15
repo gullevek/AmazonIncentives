@@ -45,6 +45,66 @@ final class ResponseValueTest extends TestCase
 		$this->assertSame('n/a', ResponseValue::optionalString(self::DATA, 'missing', '', 'n/a'));
 	}
 
+	#[Test]
+	#[TestDox('Status and one of values are accepted')]
+	public function testOneOfValid(): void
+	{
+		foreach (['SUCCESS', 'FAILURE', 'RESEND'] as $status) {
+			$this->assertSame($status, ResponseValue::requireStatus(['status' => $status]));
+			$this->assertSame($status, ResponseValue::requireStatus(['s' => $status], 's', 'agcodResponse'));
+		}
+		$this->assertSame(['SUCCESS', 'FAILURE', 'RESEND'], ResponseValue::STATUS_VALUES);
+		$this->assertSame('b', ResponseValue::requireOneOf(['k' => 'b'], 'k', ['a', 'b']));
+	}
+
+	/**
+	 * @return array<string,array{0:array<mixed>,1:string}>
+	 */
+	public static function statusInvalidProvider(): array
+	{
+		// data, expected message
+		return [
+			'unknown value' => [['status' => 'PENDING'], "'status' must be one of SUCCESS, FAILURE, RESEND, got 'PENDING'"],
+			'lower case' => [['status' => 'success'], "'status' must be one of SUCCESS, FAILURE, RESEND, got 'success'"],
+			'empty' => [['status' => ''], "'status' must be one of SUCCESS, FAILURE, RESEND, got ''"],
+			'missing' => [[], "'status' is missing"],
+			'wrong type' => [['status' => 1], "'status' must be string, got integer"],
+		];
+	}
+
+	/**
+	 * @param array<mixed> $data
+	 */
+	#[Test]
+	#[TestDox('Invalid status fails loudly [$_dataName]')]
+	#[DataProvider('statusInvalidProvider')]
+	public function testStatusInvalid(array $data, string $message): void
+	{
+		try {
+			ResponseValue::requireStatus($data);
+			$this->fail('Expected AmazonErrors exception');
+		} catch (AmazonErrors $e) {
+			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(
+				['FAILURE', 'E001', 'InvalidResponse', 'Invalid response: ' . $message],
+				[$error['status'], $error['code'], $error['type'], $error['message']]
+			);
+		}
+	}
+
+	#[Test]
+	#[TestDox('One of with path in message')]
+	public function testOneOfInvalidWithPath(): void
+	{
+		try {
+			ResponseValue::requireOneOf(['k' => 'c'], 'k', ['a', 'b'], 'block');
+			$this->fail('Expected AmazonErrors exception');
+		} catch (AmazonErrors $e) {
+			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame("Invalid response: 'block.k' must be one of a, b, got 'c'", $error['message']);
+		}
+	}
+
 	/**
 	 * @return array<string,array{0:string,1:string,2:string,3:string}>
 	 */

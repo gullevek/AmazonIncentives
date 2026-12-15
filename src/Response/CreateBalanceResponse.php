@@ -110,7 +110,7 @@ class CreateBalanceResponse
 		$this->amount = ResponseValue::requireFloat($funds, 'amount', 'availableFunds');
 		$this->currency = ResponseValue::requireString($funds, 'currencyCode', 'availableFunds');
 		// SUCCESS, FAILURE, RESEND
-		$this->status = ResponseValue::requireString($json_response, 'status');
+		$this->status = ResponseValue::requireStatus($json_response);
 		$this->timestamp = ResponseValue::requireString($json_response, 'timestamp');
 
 		return $this;

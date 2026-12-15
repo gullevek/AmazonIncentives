@@ -95,7 +95,7 @@ class CancelResponse
 		$this->id = ResponseValue::requireString($json_response, 'gcId');
 		$this->creation_request_id = ResponseValue::requireString($json_response, 'creationRequestId');
 		// SUCCESS, FAILURE, RESEND
-		$this->status = ResponseValue::requireString($json_response, 'status');
+		$this->status = ResponseValue::requireStatus($json_response);
 
 		return $this;
 	}

@@ -168,7 +168,7 @@ class CreateResponse
 		$this->expiration_date = ResponseValue::optionalString($json_response, 'gcExpirationDate');
 		$this->card_status = ResponseValue::requireString($card_info, 'cardStatus', 'cardInfo');
 		// SUCCESS, FAILURE, RESEND
-		$this->status = ResponseValue::requireString($json_response, 'status');
+		$this->status = ResponseValue::requireStatus($json_response);
 
 		return $this;
 	}

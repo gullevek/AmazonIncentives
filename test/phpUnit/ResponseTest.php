@@ -130,6 +130,20 @@ final class ResponseTest extends TestCase
 	}
 
 	#[Test]
+	#[TestDox('All valid status values are accepted in every response')]
+	public function testAllStatusValues(): void
+	{
+		foreach (ResponseValue::STATUS_VALUES as $status) {
+			$this->assertSame($status, (new CreateResponse(['status' => $status] + self::createPayload()))->getStatus());
+			$this->assertSame(
+				$status,
+				(new CreateBalanceResponse(['status' => $status] + self::balancePayload()))->getStatus()
+			);
+			$this->assertSame($status, (new CancelResponse(['status' => $status] + self::cancelPayload()))->getStatus());
+		}
+	}
+
+	#[Test]
 	#[TestDox('getLog returns the current debug log')]
 	public function testGetLog(): void
 	{
@@ -208,6 +222,10 @@ final class ResponseTest extends TestCase
 				CreateResponse::class, self::change($create, 'cardInfo.cardStatus', null, true), "'cardInfo.cardStatus' is missing"
 			],
 			'create status missing' => [CreateResponse::class, self::change($create, 'status', null, true), "'status' is missing"],
+			'create status unknown' => [
+				CreateResponse::class, self::change($create, 'status', 'PENDING'),
+				"'status' must be one of SUCCESS, FAILURE, RESEND, got 'PENDING'"
+			],
 			'balance empty' => [CreateBalanceResponse::class, [], "'availableFunds' is missing"],
 			'balance availableFunds string' => [
 				CreateBalanceResponse::class, self::change($balance, 'availableFunds', 'x'),
@@ -224,6 +242,10 @@ final class ResponseTest extends TestCase
 			'balance status missing' => [
 				CreateBalanceResponse::class, self::change($balance, 'status', null, true), "'status' is missing"
 			],
+			'balance status lower case' => [
+				CreateBalanceResponse::class, self::change($balance, 'status', 'success'),
+				"'status' must be one of SUCCESS, FAILURE, RESEND, got 'success'"
+			],
 			'balance timestamp missing' => [
 				CreateBalanceResponse::class, self::change($balance, 'timestamp', null, true), "'timestamp' is missing"
 			],
@@ -233,6 +255,10 @@ final class ResponseTest extends TestCase
 			],
 			'cancel status int' => [
 				CancelResponse::class, self::change($cancel, 'status', 1), "'status' must be string, got integer"
+			],
+			'cancel status empty' => [
+				CancelResponse::class, self::change($cancel, 'status', ''),
+				"'status' must be one of SUCCESS, FAILURE, RESEND, got ''"
 			],
 		];
 	}
