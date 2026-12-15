@@ -4,10 +4,6 @@
     cacheDirectory=".phpunit.cache"
     bootstrap="vendor/autoload.php"
 >
-    <!-- Below removes final from classes for mock tests -->
-    <extensions>
-        <bootstrap class="DG\BypassFinals\PHPUnitExtension"/>
-    </extensions>
     <testsuites>
         <testsuite name="unit">
             <directory>test/phpUnit/</directory>

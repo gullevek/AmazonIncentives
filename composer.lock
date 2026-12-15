@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "eed1059c1864945c8e504a871cd4c52d",
+    "content-hash": "7b679127688505a9324a6dd9b5ef586a",
     "packages": [],
     "packages-dev": [
         {
@@ -273,63 +273,6 @@
                 "source": "https://github.com/danog/php-advanced-json-rpc/tree/v3.2.3"
             },
             "time": "2026-01-12T21:07:10+00:00"
-        },
-        {
-            "name": "dg/bypass-finals",
-            "version": "v1.11.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/dg/bypass-finals.git",
-                "reference": "295d8549a99848afc7fe39099d9bfac6fceb0e75"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/dg/bypass-finals/zipball/295d8549a99848afc7fe39099d9bfac6fceb0e75",
-                "reference": "295d8549a99848afc7fe39099d9bfac6fceb0e75",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.2"
-            },
-            "require-dev": {
-                "nette/phpstan-rules": "^1.0",
-                "nette/tester": "^2.6",
-                "phpstan/extension-installer": "^1.4",
-                "phpstan/phpstan": "^2.2"
-            },
-            "type": "library",
-            "autoload": {
-                "classmap": [
-                    "src/"
-                ]
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "BSD-3-Clause",
-                "GPL-2.0-only",
-                "GPL-3.0-only"
-            ],
-            "authors": [
-                {
-                    "name": "David Grudl",
-                    "homepage": "https://davidgrudl.com"
-                }
-            ],
-            "description": "🔓 BypassFinals: removes final and readonly from your code on the fly, so you can mock final classes and methods in PHPUnit, Mockery or Nette Tester.",
-            "keywords": [
-                "final",
-                "mock final class",
-                "mockery",
-                "mocking",
-                "phpunit",
-                "readonly",
-                "testing"
-            ],
-            "support": {
-                "issues": "https://github.com/dg/bypass-finals/issues",
-                "source": "https://github.com/dg/bypass-finals/tree/v1.11.1"
-            },
-            "time": "2026-10-23T13:27:43+00:00"
         },
         {
             "name": "doctrine/deprecations",
