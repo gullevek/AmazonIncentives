@@ -26,9 +26,13 @@ lint-phan: update
 lint-phpstan: update
 	composer run-script phpstan
 
-# Tests
+# Tests, without live AWS sandbox tests
 test: update
 	composer test
+
+# Live AWS sandbox tests only, needs test/.env
+test-sandbox: update
+	composer test-sandbox
 
 # Line coverage, fails below 100%
 coverage: update
@@ -42,4 +46,4 @@ coverage-report: update
 coverage-branch: update
 	composer coverage-branch
 
-.PHONY: all update format-check format lint lint-phan lint-phpstan test coverage coverage-report coverage-branch
+.PHONY: all update format-check format lint lint-phan lint-phpstan test test-sandbox coverage coverage-report coverage-branch

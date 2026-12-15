@@ -17,7 +17,7 @@ use gullevek\AmazonIncentives\Response\CreateResponse;
 use gullevek\AmazonIncentives\Response\ResponseValue;
 
 /**
- * Response parsing with real AGCOD sandbox payloads (see test/log, test/agcod_http_return_samples.md)
+ * Response parsing with real AGCOD sandbox payloads (see test/agcod_http_return_samples.md)
  * and malformed payloads that must fail loudly
  */
 #[CoversClass(CreateResponse::class)]

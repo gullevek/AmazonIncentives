@@ -49,7 +49,11 @@
             "@putenv PHAN_DISABLE_XDEBUG_WARN=1",
             "vendor/bin/phan --progress-bar -C --analyze-twice"
         ],
-        "test": "@php vendor/bin/phpunit --no-coverage",
+        "test": "@php vendor/bin/phpunit --no-coverage --exclude-group sandbox",
+        "test-sandbox": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php vendor/bin/phpunit --no-coverage --group sandbox"
+        ],
         "coverage": [
             "Composer\\Config::disableProcessTimeout",
             "@php -d xdebug.mode=coverage vendor/bin/phpunit --coverage-clover build/clover.xml --coverage-text --only-summary-for-coverage-text",
@@ -65,7 +69,8 @@
         ]
     },
     "scripts-descriptions": {
-        "test": "Run all tests without coverage (fast)",
+        "test": "Run all tests without coverage, except the live AWS sandbox tests (fast)",
+        "test-sandbox": "Run only the live AWS sandbox tests, needs test/.env with sandbox credentials (slow)",
         "coverage": "Line coverage, fails if below 100%",
         "coverage-report": "Line coverage HTML report (build/coverage-report) and per class text summary",
         "coverage-branch": "Branch and path coverage HTML (build/coverage-branch) and Cobertura XML, Xdebug only, slow"

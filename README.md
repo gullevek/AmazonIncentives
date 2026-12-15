@@ -205,19 +205,6 @@ phpcs config is stored in `phpcs.xml` and should be picked up by the standard to
 
 * we use tabs instead of spaces for indents, the rest is standard PSR1+PSR12
 
-### Direct tests
-
-These direct run tests exist:
-
-* `tests/aws_read_env_tests.php`: Equal to running `tests/aws_gift_card_tests.php?info=true`, will output env test data
-* `test/aws_gift_card_tests.php`: The following parameters exists
-  * info: set to print out info
-  * fund: set to run funds get tests
-  * gift: run all the gift card get/set/remove tests
-  * mocks: run the error checks
-  * debug: print out debug information
-  * debug_mock: print out all the debug logs too
-
 ### Phan
 
 `vendor/bin/phan --analyze-twice` or `tools/phan --analyze-twice`
@@ -230,9 +217,18 @@ These direct run tests exist:
 
 ### PHPUnit
 
-Unit tests have to be run from base folder with
+Run from the base folder via composer (or the same named `make` targets):
 
-`vendor/bin/phpunit` or `tools/phpunit`
+| Command | What |
+| --- | --- |
+| `composer test` | all tests except the live AWS sandbox tests, no network needed, fast |
+| `composer test-sandbox` | only the live AWS sandbox tests (group `sandbox`), needs `test/.env` with sandbox credentials, slow |
+| `composer coverage` | all tests with line coverage, fails below 100% |
+| `composer coverage-report` | line coverage HTML report in `build/coverage-report` |
+| `composer coverage-branch` | branch and path coverage HTML in `build/coverage-branch` (Xdebug only) |
+
+Sandbox tests are skipped if `test/.env` cannot be read, see `test/.env.example`.
+Direct call: `vendor/bin/phpunit --exclude-group sandbox` or `vendor/bin/phpunit --group sandbox`
 
 ### Local AGCOD mock
 
