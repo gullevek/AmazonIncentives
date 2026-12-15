@@ -79,6 +79,7 @@ class AWS
 	public function getCode(float $amount, ?string $creation_id = null): CreateResponse
 	{
 		$service_operation = self::CREATE_GIFT_CARD_SERVICE;
+		$this->config->validate(true);
 		$this->startRequestTimestamp();
 		$payload = $this->getGiftCardPayload($amount, $creation_id);
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
@@ -105,6 +106,7 @@ class AWS
 	public function cancelCode(string $creation_request_id, string $gift_card_id): CancelResponse
 	{
 		$service_operation = self::CANCEL_GIFT_CARD_SERVICE;
+		$this->config->validate();
 		$this->startRequestTimestamp();
 		$payload = $this->getCancelGiftCardPayload($creation_request_id, $gift_card_id);
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
@@ -129,6 +131,7 @@ class AWS
 	public function getBalance(): CreateBalanceResponse
 	{
 		$service_operation = self::GET_AVAILABLE_FUNDS_SERVICE;
+		$this->config->validate();
 		$this->startRequestTimestamp();
 		$payload = $this->getAvailableFundsPayload();
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
@@ -339,53 +342,14 @@ class AWS
 	}
 
 	/**
-	 * get the region based on endpoint
-	 * list as of 2021/10/20
-	 * WHERE            URL                                     REGION
-	 * North America    https://agcod-v2-gamma.amazon.com       us-east-1
-	 *                  https://agcod-v2.amazon.com
-	 * (US, CA, MX)
-	 * Europe and Asia  https://agcod-v2-eu-gamma.amazon.com    eu-west-1
-	 *                  https://agcod-v2-eu.amazon.com
-	 * (IT, ES, DE, FR, UK, TR, UAE, KSA, PL, NL, SE)
-	 * Far East         https://agcod-v2-fe-gamma.amazon.com    us-west-2
-	 *                  https://agcod-v2-fe.amazon.com
-	 * (JP, AU, SG)
-	 *
-	 * CURRENCY
-	 * USD for US
-	 * EUR for EU (IT, ES, DE, FR, PL, NL, SE)
-	 * JPY for JP
-	 * CAD for CA
-	 * AUD for AU
-	 * TRY for TR
-	 * AED for UAE
-	 * MXN for MX
-	 * GBP for UK
+	 * get the region based on endpoint, see Config::HOST_REGIONS
+	 * Custom endpoints use Config::DEFAULT_REGION
 	 *
 	 * @return string Region string depending on given endpoint url
 	 */
 	public function getRegion(): string
 	{
-		$endpoint = $this->config->getEndpointHost();
-		// default region
-		$region_name = 'us-east-1';
-
-		switch ($endpoint) {
-			case 'agcod-v2.amazon.com':
-			case 'agcod-v2-gamma.amazon.com':
-				$region_name = 'us-east-1';
-				break;
-			case 'agcod-v2-eu.amazon.com':
-			case 'agcod-v2-eu-gamma.amazon.com':
-				$region_name = 'eu-west-1';
-				break;
-			case 'agcod-v2-fe.amazon.com':
-			case 'agcod-v2-fe-gamma.amazon.com':
-				$region_name = 'us-west-2';
-				break;
-		}
-		return $region_name;
+		return $this->config->getRegion();
 	}
 
 

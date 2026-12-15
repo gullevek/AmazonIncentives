@@ -4,10 +4,44 @@ declare(strict_types=1);
 
 namespace gullevek\AmazonIncentives\Config;
 
+use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
+
 class Config implements ConfigInterface
 {
 	/** @var string Default scheme used for all endpoints */
 	public const DEFAULT_SCHEME = 'https';
+	/** @var string Region used for custom (non Amazon) endpoints */
+	public const DEFAULT_REGION = 'us-east-1';
+	/**
+	 * Amazon Incentives API hosts (live and sandbox/gamma) and their region
+	 *
+	 * @var array<string,string>
+	 */
+	public const HOST_REGIONS = [
+		// North America (US, CA, MX)
+		'agcod-v2.amazon.com' => 'us-east-1',
+		'agcod-v2-gamma.amazon.com' => 'us-east-1',
+		// Europe and Asia (IT, ES, DE, FR, UK, TR, UAE, KSA, PL, NL, SE)
+		'agcod-v2-eu.amazon.com' => 'eu-west-1',
+		'agcod-v2-eu-gamma.amazon.com' => 'eu-west-1',
+		// Far East (JP, AU, SG)
+		'agcod-v2-fe.amazon.com' => 'us-west-2',
+		'agcod-v2-fe-gamma.amazon.com' => 'us-west-2',
+	];
+	/**
+	 * Valid currencies per region
+	 *
+	 * @var array<string,array<int,string>>
+	 */
+	public const REGION_CURRENCIES = [
+		'us-east-1' => ['USD', 'CAD', 'MXN'],
+		'eu-west-1' => ['EUR', 'GBP', 'TRY', 'AED', 'SAR', 'PLN', 'SEK'],
+		'us-west-2' => ['JPY', 'AUD', 'SGD'],
+	];
+	/** @var string Error code for invalid configuration */
+	public const ERROR_CODE = 'C003';
+	/** @var string Error type for invalid configuration */
+	public const ERROR_TYPE = 'InvalidConfig';
 	/** @var float Default total request timeout in seconds */
 	public const DEFAULT_TIMEOUT = 30.0;
 	/** @var float Default connect timeout in seconds */
@@ -21,6 +55,8 @@ class Config implements ConfigInterface
 	private $endpoint_scheme = self::DEFAULT_SCHEME;
 	/** @var bool If true plain http endpoints are allowed (local mock servers only) */
 	private $allow_insecure = false;
+	/** @var bool If true non Amazon endpoint hosts are allowed (mock servers, proxies) */
+	private $allow_custom_endpoint = false;
 	/** @var string Access Key */
 	private $access_key = '';
 	/** @var string Secret Key */
@@ -69,6 +105,7 @@ class Config implements ConfigInterface
 		$this->setCurrency($currency ?: $this->envString('AWS_GIFT_CARD_CURRENCY'));
 		$this->setDebug($debug ?: $this->envBool('AWS_DEBUG'));
 		$this->setAllowInsecure($allow_insecure ?: $this->envBool('AWS_GIFT_CARD_ALLOW_INSECURE'));
+		$this->setAllowCustomEndpoint($this->envBool('AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT'));
 		$this->setTimeout(
 			$this->envFloat('AWS_GIFT_CARD_TIMEOUT') ?? self::DEFAULT_TIMEOUT,
 			$this->envFloat('AWS_GIFT_CARD_CONNECT_TIMEOUT') ?? self::DEFAULT_CONNECT_TIMEOUT
@@ -165,7 +202,6 @@ class Config implements ConfigInterface
 	 */
 	public function setEndpoint(string $endpoint): ConfigInterface
 	{
-		// TODO: check valid endpoint + set region
 		$url = parse_url($endpoint);
 		$host = is_array($url) && !empty($url['host']) ? strtolower($url['host']) : '';
 		$scheme = is_array($url) && !empty($url['scheme']) ? strtolower($url['scheme']) : self::DEFAULT_SCHEME;
@@ -191,6 +227,103 @@ class Config implements ConfigInterface
 	public function getAllowInsecure(): bool
 	{
 		return $this->allow_insecure;
+	}
+
+	/**
+	 * @return bool True if non Amazon endpoint hosts are allowed.
+	 *              Also true if insecure (http) endpoints are allowed
+	 */
+	public function getAllowCustomEndpoint(): bool
+	{
+		return $this->allow_custom_endpoint || $this->allow_insecure;
+	}
+
+	/**
+	 * Allow endpoint hosts that are not Amazon Incentives API hosts,
+	 * eg https mock servers or proxies. No currency/region check is done for them
+	 *
+	 * @param  bool            $allow_custom_endpoint Allow custom hosts
+	 * @return ConfigInterface                        Class interface (self)
+	 */
+	public function setAllowCustomEndpoint(bool $allow_custom_endpoint): ConfigInterface
+	{
+		$this->allow_custom_endpoint = $allow_custom_endpoint;
+
+		return $this;
+	}
+
+	/**
+	 * @return bool True if the endpoint is one of the Amazon Incentives API hosts
+	 */
+	public function isAmazonEndpoint(): bool
+	{
+		return isset(self::HOST_REGIONS[$this->endpoint_host]);
+	}
+
+	/**
+	 * Region for the endpoint, used for request signing.
+	 * Custom endpoints use DEFAULT_REGION
+	 *
+	 * @return string Region, eg us-east-1
+	 */
+	public function getRegion(): string
+	{
+		return self::HOST_REGIONS[$this->endpoint_host] ?? self::DEFAULT_REGION;
+	}
+
+	/**
+	 * Check the config before a request is sent
+	 * - endpoint must be set
+	 * - endpoint must be an Amazon host, unless custom endpoints are allowed
+	 * - if a currency is needed: must be set, 3 upper case letters and
+	 *   for Amazon hosts valid for the region
+	 *
+	 * @param  bool $needs_currency True for requests that send the currency (create gift card)
+	 * @return void
+	 *
+	 * @throws AmazonErrors C003/FAILURE/InvalidConfig
+	 */
+	public function validate(bool $needs_currency = false): void
+	{
+		if ($this->endpoint === '') {
+			throw self::configError('Endpoint is not set (AWS_GIFT_CARD_ENDPOINT)');
+		}
+		if (!$this->isAmazonEndpoint() && !$this->getAllowCustomEndpoint()) {
+			throw self::configError(
+				'Endpoint host \'' . $this->endpoint_host . '\' is not an Amazon Incentives API host, '
+				. 'allow custom endpoints to use it (AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT)'
+			);
+		}
+		if (!$needs_currency) {
+			return;
+		}
+		if ($this->currency === '') {
+			throw self::configError('Currency is not set (AWS_GIFT_CARD_CURRENCY)');
+		}
+		if (!\preg_match('/^[A-Z]{3}\z/', $this->currency)) {
+			throw self::configError(
+				'Currency \'' . $this->currency . '\' is not a valid currency code (3 upper case letters, eg USD)'
+			);
+		}
+		if (!$this->isAmazonEndpoint()) {
+			return;
+		}
+		$currencies = self::REGION_CURRENCIES[$this->getRegion()] ?? [];
+		if (!\in_array($this->currency, $currencies, true)) {
+			throw self::configError(
+				'Currency \'' . $this->currency . '\' is not valid for endpoint ' . $this->endpoint_host
+				. ' (' . $this->getRegion() . '), valid: ' . \implode(', ', $currencies)
+			);
+		}
+	}
+
+	/**
+	 * @param  string       $message
+	 * @return AmazonErrors
+	 */
+	private static function configError(string $message): AmazonErrors
+	{
+		return AmazonErrors::getError('FAILURE', self::ERROR_CODE, self::ERROR_TYPE, $message, 0);
 	}
 
 	/**
@@ -308,11 +441,11 @@ class Config implements ConfigInterface
 
 	/**
 	 * @param  string          $currency Currency to set (eg USD, JPY, etc)
+	 *                                   Checked against the endpoint region in validate()
 	 * @return ConfigInterface           Class interface (self)
 	 */
 	public function setCurrency(string $currency): ConfigInterface
 	{
-		// TODO: check currency valid + currenc valid for region
 		$this->currency = $currency;
 
 		return $this;

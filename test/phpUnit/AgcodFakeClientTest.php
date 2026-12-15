@@ -166,7 +166,9 @@ final class AgcodFakeClientTest extends TestCase
 	public function testEndpointWithPortIsSigned(): void
 	{
 		$fake = new FakeClient();
-		$funds = $this->agcod($fake, 'mock-secret', 'https://127.0.0.1:8443')->getAvailableFunds();
+		$funds = $this->agcod($fake, 'mock-secret', 'https://127.0.0.1:8443')
+			->setAllowCustomEndpoint(true)
+			->getAvailableFunds();
 		$this->assertSame('SUCCESS', $funds->getStatus());
 		$this->assertSame('https://127.0.0.1:8443/GetAvailableFunds', $fake->requests[0]['url']);
 		$this->assertSame('127.0.0.1:8443', $fake->requests[0]['headers']['host']);

@@ -255,11 +255,12 @@ final class AmazonIncentivesTest extends TestCase
 				'env_folder' => null,
 				'env_file' => null,
 				'parameters' => [
-					null,
-					null,
-					null,
-					'http://i.dont.exist.at.all',
-					'JPY'
+					'key' => 'mock-key',
+					'secret' => 'mock-secret',
+					'partner' => 'PartnerId',
+					// client is mocked, nothing is sent to this host
+					'endpoint' => 'https://agcod-v2-fe-gamma.amazon.com',
+					'currency' => 'JPY',
 				]
 			],
 		];

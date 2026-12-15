@@ -34,6 +34,37 @@ interface ConfigInterface
 	public function setAllowInsecure(bool $allow_insecure): ConfigInterface;
 
 	/**
+	 * @return bool True if non Amazon endpoint hosts are allowed (also true if insecure is allowed)
+	 */
+	public function getAllowCustomEndpoint(): bool;
+
+	/**
+	 * @param  bool            $allow_custom_endpoint Allow non Amazon endpoint hosts
+	 * @return ConfigInterface                        Class interface (self)
+	 */
+	public function setAllowCustomEndpoint(bool $allow_custom_endpoint): ConfigInterface;
+
+	/**
+	 * @return bool True if the endpoint is one of the Amazon Incentives API hosts
+	 */
+	public function isAmazonEndpoint(): bool;
+
+	/**
+	 * @return string Region for the endpoint, eg us-east-1
+	 */
+	public function getRegion(): string;
+
+	/**
+	 * Check the config before a request is sent
+	 *
+	 * @param  bool $needs_currency True for requests that send the currency
+	 * @return void
+	 *
+	 * @throws \gullevek\AmazonIncentives\Exceptions\AmazonErrors C003/FAILURE/InvalidConfig
+	 */
+	public function validate(bool $needs_currency = false): void;
+
+	/**
 	 * @return float Total request timeout in seconds
 	 */
 	public function getTimeout(): float;

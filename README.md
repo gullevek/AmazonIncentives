@@ -24,7 +24,24 @@ The below keys are searched in the _ENV file for loading
 * AWS_GIFT_CARD_ALLOW_INSECURE (1/0, optional, allow `http://` endpoints for local mock servers, never used for amazon.com hosts)
 * AWS_GIFT_CARD_TIMEOUT (seconds, optional, total request timeout, default 30)
 * AWS_GIFT_CARD_CONNECT_TIMEOUT (seconds, optional, connect timeout, default 5)
+* AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT (1/0, optional, allow endpoint hosts that are not Amazon Incentives API hosts, eg https mock servers or proxies)
 * AWS_DEBUG (1/0)
+
+### Endpoints and currencies
+
+Before a request is sent the endpoint and currency are checked, on error a `C003` exception is thrown.
+The endpoint must be one of the Amazon Incentives API hosts, the currency must be valid for its region
+(only checked when buying a gift card):
+
+| Region | Live endpoint | Sandbox endpoint | Currencies |
+| --- | --- | --- | --- |
+| North America (us-east-1) | `https://agcod-v2.amazon.com` | `https://agcod-v2-gamma.amazon.com` | USD, CAD, MXN |
+| Europe and Asia (eu-west-1) | `https://agcod-v2-eu.amazon.com` | `https://agcod-v2-eu-gamma.amazon.com` | EUR, GBP, TRY, AED, SAR, PLN, SEK |
+| Far East (us-west-2) | `https://agcod-v2-fe.amazon.com` | `https://agcod-v2-fe-gamma.amazon.com` | JPY, AUD, SGD |
+
+Other hosts need `AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT=1` or `setAllowCustomEndpoint(true)`,
+`http://` endpoints with `AWS_GIFT_CARD_ALLOW_INSECURE` are allowed automatically.
+For custom hosts the currency must be 3 upper case letters, the region check is skipped.
 
 Timeouts can also be set in code, this overrides the _ENV values:
 
@@ -148,6 +165,12 @@ fif code is C001 curl failed to init
 
 if code is C002 a curl error has happened
 
+### C003
+
+if code is C003 (type InvalidConfig) the configuration is invalid, nothing was sent to Amazon:
+endpoint not set or not an Amazon Incentives API host, currency not set, not a currency code
+or not valid for the endpoint region. The message names the problem.
+
 ### J-number
 
 if a JSON error was encountered during some encoding this error will be found.
@@ -245,6 +268,9 @@ $agcod = AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', 'https://a
 ```
 
 Any `ClientInterface` implementation can be set with `setClient()`.
+
+For an `https://` mock server (custom host) set `AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT=1` or call
+`setAllowCustomEndpoint(true)`, `http://` mock servers only need `AWS_GIFT_CARD_ALLOW_INSECURE=1`.
 
 Tests: `test/phpUnit/AgcodFakeClientTest.php` (in process) and `test/phpUnit/AgcodMockHttpServerTest.php`
 (starts `php -S` itself, or uses `AGCOD_MOCK_URL` if set).

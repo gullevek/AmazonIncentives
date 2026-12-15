@@ -161,6 +161,21 @@ final class AmazonIncentives
 	}
 
 	/**
+	 * Allow endpoint hosts that are not Amazon Incentives API hosts, eg https mock
+	 * servers or proxies. Overrides AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT.
+	 * Not needed for http endpoints, allow insecure implies custom endpoints.
+	 * Without this, requests to unknown hosts throw C003/FAILURE/InvalidConfig
+	 *
+	 * @param  bool             $allow_custom_endpoint Allow custom hosts
+	 * @return AmazonIncentives                        self class
+	 */
+	public function setAllowCustomEndpoint(bool $allow_custom_endpoint): AmazonIncentives
+	{
+		$this->config->setAllowCustomEndpoint($allow_custom_endpoint);
+		return $this;
+	}
+
+	/**
 	 * wrapper to create new AWS class.
 	 * used in all buy/cancel/get calss
 	 *
