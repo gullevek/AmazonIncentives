@@ -170,7 +170,7 @@ class AWS
 	 * @param  string $date_time_string  Ymd\THis\Z encoded timestamp, getTimestamp()
 	 * @return string                    Request result as string, json data
 	 */
-	public function makeRequest(
+	private function makeRequest(
 		string $payload,
 		string $canonical_request,
 		string $service_operation,
@@ -210,7 +210,7 @@ class AWS
 	 *                                           Value like com.amazonaws.agcod.<sn>.<so>
 	 * @return array<int,string>                 Header data as array for curl request
 	 */
-	public function buildHeaders(
+	private function buildHeaders(
 		string $payload,
 		string $authorization_value,
 		string $date_time_string,
@@ -237,7 +237,7 @@ class AWS
 	 * @param  string $canonical_request_hash sha256 hash to build from
 	 * @return string                         String to send to buildAuthSignature()
 	 */
-	public function buildStringToSign($canonical_request_hash): string
+	private function buildStringToSign($canonical_request_hash): string
 	{
 		$AWS_SHA256_ALGORITHM = self::AWS_SHA256_ALGORITHM;
 		$TERMINATION_STRING = self::TERMINATION_STRING;
@@ -259,7 +259,7 @@ class AWS
 	 * @param  string $string_to_sign Data to sign, buildStringToSign()
 	 * @return string                 Authorized value as string
 	 */
-	public function buildAuthSignature(string $string_to_sign): string
+	private function buildAuthSignature(string $string_to_sign): string
 	{
 		$AWS_SHA256_ALGORITHM = self::AWS_SHA256_ALGORITHM;
 		$SERVICE_NAME = self::SERVICE_NAME;
@@ -299,7 +299,7 @@ class AWS
 	 *                           lowercase hexbits
 	 * @return string            Derived key (hmac type)
 	 */
-	public function buildDerivedKey(bool $rawOutput = true): string
+	private function buildDerivedKey(bool $rawOutput = true): string
 	{
 		$KEY_QUALIFIER = self::KEY_QUALIFIER;
 		$TERMINATION_STRING = self::TERMINATION_STRING;
@@ -343,7 +343,7 @@ class AWS
 	 * @return string                   JSON encoded array to be used as payload
 	 *                                  in get gift card call
 	 */
-	public function getGiftCardPayload(float $amount, ?string $creation_id = null): string
+	private function getGiftCardPayload(float $amount, ?string $creation_id = null): string
 	{
 		$payload = [
 			'creationRequestId' => $creation_id ?: uniqid($this->config->getPartner() . '_'),
@@ -365,7 +365,7 @@ class AWS
 	 * @return string                      JSON encoded array to be used as payload
 	 *                                     in cancle gift card call
 	 */
-	public function getCancelGiftCardPayload(string $creation_request_id, string $gift_card_id): string
+	private function getCancelGiftCardPayload(string $creation_request_id, string $gift_card_id): string
 	{
 		$payload = [
 			'creationRequestId' => $creation_request_id,
@@ -381,7 +381,7 @@ class AWS
 	 *
 	 * @return string JSON encoded array to be used as payload in funds call
 	 */
-	public function getAvailableFundsPayload(): string
+	private function getAvailableFundsPayload(): string
 	{
 		$payload = [
 			'partnerId' => $this->config->getPartner(),
@@ -396,7 +396,7 @@ class AWS
 	 *                                   Value is: com.amazonaws.agcod.AGCODService.<so>
 	 * @return string                    Header string to be used
 	 */
-	public function buildCanonicalHeaders(string $service_operation): string
+	private function buildCanonicalHeaders(string $service_operation): string
 	{
 		$ACCEPT_HEADER = self::ACCEPT_HEADER;
 		$HOST_HEADER = self::HOST_HEADER;
@@ -419,7 +419,7 @@ class AWS
 	 * @param  string $payload           Payload from get/cancle Code or funds call
 	 * @return string                    Full POST service request code
 	 */
-	public function getCanonicalRequest(string $service_operation, string $payload): string
+	private function getCanonicalRequest(string $service_operation, string $payload): string
 	{
 		$HOST_HEADER = self::HOST_HEADER;
 		$X_AMZ_DATE_HEADER = self::X_AMZ_DATE_HEADER;
@@ -437,11 +437,12 @@ class AWS
 
 	/**
 	 * Build sha256 hash from given data
+	 * protected: extension point, eg tests that need control over the request timing
 	 *
 	 * @param  string $data Data to be hashed with sha256
 	 * @return string       sha256 hash
 	 */
-	public function buildHash(string $data): string
+	protected function buildHash(string $data): string
 	{
 		return hash('sha256', $data);
 	}
@@ -455,7 +456,7 @@ class AWS
 	 * @param  bool   $raw  Returning data as ascii string or hexibits
 	 * @return string       Hash-Based Message Authentication Code
 	 */
-	public function hmac(string $data, string $key, bool $raw = true): string
+	private function hmac(string $data, string $key, bool $raw = true): string
 	{
 		return hash_hmac('sha256', $data, $key, $raw);
 	}
@@ -480,7 +481,7 @@ class AWS
 	 *
 	 * @return string date string based on current time. Ymd\THis\Z
 	 */
-	public function getTimestamp()
+	private function getTimestamp()
 	{
 		return $this->request_timestamp ?? gmdate('Ymd\THis\Z');
 	}
@@ -491,7 +492,7 @@ class AWS
 	 *
 	 * @return string Date string YYYYmmdd extracted from getTimestamp()
 	 */
-	public function getDateString()
+	private function getDateString()
 	{
 		// fully qualified: avoids the namespace fallback branch for frameless functions (PHP 8.4+)
 		return \substr($this->getTimestamp(), 0, 8);
@@ -502,7 +503,7 @@ class AWS
 	 *
 	 * @return string 'application/json' string
 	 */
-	public function getContentType(): string
+	private function getContentType(): string
 	{
 		return 'application/json';
 	}

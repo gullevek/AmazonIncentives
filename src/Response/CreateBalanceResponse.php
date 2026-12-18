@@ -103,7 +103,7 @@ class CreateBalanceResponse
 	 *
 	 * @throws AmazonErrors if the response data is missing fields or has wrong types
 	 */
-	public function parseJsonResponse(array $json_response): self
+	private function parseJsonResponse(array $json_response): self
 	{
 		$funds = ResponseValue::requireArray($json_response, 'availableFunds');
 

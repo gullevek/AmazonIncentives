@@ -254,7 +254,7 @@ final class AgcodFakeClientTest extends TestCase
 			/** @var int */
 			public $hash_calls = 0;
 
-			public function buildHash(string $data): string
+			protected function buildHash(string $data): string
 			{
 				$this->hash_calls++;
 				// second hash (canonical request, in makeRequest): wait for the next second, it lies
