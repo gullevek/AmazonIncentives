@@ -278,6 +278,7 @@ final class ResponseTest extends TestCase
 			$this->fail('Expected AmazonErrors exception');
 		} catch (AmazonErrors $e) {
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(0, $e->getCode(), 'exception code');
 			$this->assertSame(
 				['FAILURE', 'E001', 'InvalidResponse', 'Invalid response: ' . $message],
 				[$error['status'], $error['code'], $error['type'], $error['message']]

@@ -72,6 +72,20 @@ final class ExceptionsAmazonErrorsTest extends TestCase
 			$error_decoded
 		);
 	}
+	#[Test]
+	#[TestDox("AmazonError message that cannot be json encoded (invalid UTF-8)")]
+	public function testAmazonErrorsInvalidUtf8Message(): void
+	{
+		$message = "broken \xB1 message";
+		$error = AmazonIncentives\Exceptions\AmazonErrors::getError('FAILURE', 'E999', 'TEST', $message, 7);
+		// json_encode fails, plain text fallback with the message
+		$this->assertSame('AmazonErrors: json encode problem: ' . $message, $error->getMessage());
+		$this->assertSame(7, $error->getCode());
+		// not json: decode returns the full text as message
+		$decoded = AmazonIncentives\Exceptions\AmazonErrors::decodeExceptionMessage($error->getMessage());
+		$this->assertSame(['', '', ''], [$decoded['status'], $decoded['code'], $decoded['type']]);
+		$this->assertSame($error->getMessage(), $decoded['message']);
+	}
 }
 
 // __END__

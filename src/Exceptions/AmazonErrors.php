@@ -53,8 +53,8 @@ final class AmazonErrors extends RuntimeException
 	public static function decodeExceptionMessage(string $message): array
 	{
 		$message_ar = json_decode($message, true);
-		// if we have an error, build empty block and only fill message
-		if (json_last_error() || $message_ar === null || !is_array($message_ar)) {
+		// not decodable or not an array (decode errors return null): build empty block and only fill message
+		if (!\is_array($message_ar)) {
 			$message_ar = [
 				'status' => '',
 				'code' => '',

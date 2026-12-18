@@ -10,7 +10,9 @@ use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use gullevek\AmazonIncentives\AmazonIncentives;
+use gullevek\AmazonIncentives\AWS\AWS;
 use gullevek\AmazonIncentives\Client\Client;
+use gullevek\AmazonIncentives\Debug\AmazonDebug;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 use gullevek\dotEnv\DotEnv;
 use gullevek\dotEnv\Levels\DotEnvLevel;
@@ -21,6 +23,7 @@ use test\phpUnit\Support\StubClient;
  * Live tests against the AWS sandbox are in AmazonIncentivesSandboxTest (group sandbox)
  */
 #[CoversClass(AmazonIncentives::class)]
+#[CoversClass(AWS::class)]
 #[TestDox("\gullevek\AmazonIncentives main class")]
 final class AmazonIncentivesTest extends TestCase
 {
@@ -41,6 +44,23 @@ final class AmazonIncentivesTest extends TestCase
 	protected function tearDown(): void
 	{
 		$_ENV = [];
+		AmazonDebug::setDebug(false);
+	}
+
+	#[Test]
+	#[TestDox('Debug flag from the config switches the debug log on and off')]
+	public function testDebugFromConfig(): void
+	{
+		AmazonIncentives::make('k', 's', 'p', self::SETTINGS['endpoint'], 'JPY', true);
+		$this->assertTrue(AmazonDebug::getDebug());
+		$this->assertNotNull(AmazonDebug::getId());
+		$_ENV = ['AWS_DEBUG' => '1'];
+		AmazonDebug::setDebug(false);
+		AmazonIncentives::make('k', 's', 'p', self::SETTINGS['endpoint'], 'JPY');
+		$this->assertTrue(AmazonDebug::getDebug(), 'debug from _ENV');
+		$_ENV = [];
+		AmazonIncentives::make('k', 's', 'p', self::SETTINGS['endpoint'], 'JPY', false);
+		$this->assertFalse(AmazonDebug::getDebug());
 	}
 
 	/**
@@ -107,6 +127,19 @@ final class AmazonIncentivesTest extends TestCase
 		$this->assertCount(1, $stub->requests);
 		$this->assertSame(self::SETTINGS['endpoint'] . '/GetAvailableFunds', $stub->requests[0]['url']);
 		$this->assertSame('{"partnerId":"PartnerId"}', $stub->requests[0]['params']);
+		// sent headers: exact values, date and signature as pattern
+		$headers = $stub->requests[0]['headers'];
+		$this->assertCount(6, $headers);
+		$this->assertSame('Content-Type:application/json', $headers[0]);
+		$this->assertSame('Content-Length: ' . strlen((string)$stub->requests[0]['params']), $headers[1]);
+		$this->assertMatchesRegularExpression(
+			'/^Authorization:AWS4-HMAC-SHA256 Credential=mock-key\/\d{8}\/us-west-2\/AGCODService\/aws4_request,'
+				. ' SignedHeaders=accept;host;x-amz-date;x-amz-target, Signature=[0-9a-f]{64}$/',
+			$headers[2]
+		);
+		$this->assertMatchesRegularExpression('/^x-amz-date:\d{8}T\d{6}Z$/', $headers[3]);
+		$this->assertSame('x-amz-target:com.amazonaws.agcod.AGCODService.GetAvailableFunds', $headers[4]);
+		$this->assertSame('accept:application/json', $headers[5]);
 	}
 
 	#[Test]

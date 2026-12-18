@@ -12,6 +12,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use gullevek\AmazonIncentives\AmazonIncentives;
 use gullevek\AmazonIncentives\AWS\AWS;
 use gullevek\AmazonIncentives\Client\Client;
+use gullevek\AmazonIncentives\Config\Config;
+use gullevek\AmazonIncentives\Debug\AmazonDebug;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 use test\mockServer\AgcodMockServer;
 use test\phpUnit\Support\FakeClient;
@@ -34,6 +36,11 @@ final class AgcodFakeClientTest extends TestCase
 	protected function setUp(): void
 	{
 		$_ENV = [];
+	}
+
+	protected function tearDown(): void
+	{
+		AmazonDebug::setDebug(false);
 	}
 
 	/**
@@ -219,6 +226,99 @@ final class AgcodFakeClientTest extends TestCase
 			$this->assertSame(['RESEND', 'T002', 'Timeout'], [$error['status'], $error['code'], $error['type']]);
 		} finally {
 			$server->close();
+		}
+	}
+
+	/**
+	 * @return array<string,array{0:string}>
+	 */
+	public static function operationProvider(): array
+	{
+		return [
+			'get available funds' => ['funds'],
+			'create gift card' => ['buy'],
+			'cancel gift card' => ['cancel'],
+		];
+	}
+
+	#[Test]
+	#[TestDox('One fixed timestamp per request: signature stays valid across a second boundary [$_dataName]')]
+	#[DataProvider('operationProvider')]
+	public function testSignatureTimestampFixedPerRequest(string $operation): void
+	{
+		$config = new Config('mock-key', 'mock-secret', 'Partner', self::ENDPOINT, 'JPY', false);
+		// the request crosses a second boundary while it is built: without one fixed timestamp per request the
+		// canonical request, string to sign and x-amz-date header would differ and the mock
+		// server rejects the signature
+		$aws = new class ($config, new FakeClient()) extends AWS {
+			/** @var int */
+			public $hash_calls = 0;
+
+			public function buildHash(string $data): string
+			{
+				$this->hash_calls++;
+				// second hash (canonical request, in makeRequest): wait for the next second, it lies
+				// between the timestamp in the canonical headers and the one in the string to sign
+				if ($this->hash_calls === 2) {
+					usleep((int)((1 - fmod(microtime(true), 1)) * 1000000) + 10000);
+				}
+				return parent::buildHash($data);
+			}
+		};
+		switch ($operation) {
+			case 'funds':
+				$status = $aws->getBalance()->getStatus();
+				break;
+			case 'buy':
+				$status = $aws->getCode(500.0)->getStatus();
+				break;
+			default:
+				$status = $aws->cancelCode('Partner_1', '123')->getStatus();
+		}
+		$this->assertSame('SUCCESS', $status);
+		// payload hash and canonical request hash: the override must be used by AWS
+		$this->assertSame(2, $aws->hash_calls, 'buildHash override is called');
+	}
+
+	#[Test]
+	#[TestDox('Debug log does not contain the secret or derived signing keys')]
+	public function testDebugLogHasNoKeyMaterial(): void
+	{
+		$fake = new FakeClient();
+		$agcod = AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', self::ENDPOINT, 'JPY', true)
+			->setClient($fake);
+		$agcod->getAvailableFunds();
+		$log = (string)json_encode(AmazonDebug::getLog());
+		$this->assertStringContainsString('GetAvailableFunds', $log, 'debug log is written');
+		// request entry with operation, payload, canonical request and timestamp
+		$entries = AmazonDebug::getLog((string)AmazonDebug::getId());
+		$request = array_values(array_filter(
+			array_map(fn($entry) => $entry[AWS::class . '::makeRequest'] ?? null, $entries)
+		));
+		$this->assertCount(1, $request);
+		$this->assertSame(
+			['Operation', 'Payload', 'Cannonical Request', 'Date Time String'],
+			array_keys($request[0])
+		);
+		$this->assertSame('GetAvailableFunds', $request[0]['Operation']);
+		$this->assertSame($fake->requests[0]['body'], $request[0]['Payload']);
+		$this->assertSame($fake->requests[0]['headers']['x-amz-date'], $request[0]['Date Time String']);
+		// SigV4 signing key chain for this request, calculated independently
+		$date = substr($fake->requests[0]['headers']['x-amz-date'], 0, 8);
+		$k_date = hash_hmac('sha256', $date, 'AWS4mock-secret', true);
+		$k_region = hash_hmac('sha256', 'us-west-2', $k_date, true);
+		$k_service = hash_hmac('sha256', 'AGCODService', $k_region, true);
+		$k_signing = hash_hmac('sha256', 'aws4_request', $k_service, true);
+		foreach (
+			[
+				'secret' => 'mock-secret',
+				'date key' => bin2hex($k_date),
+				'region key' => bin2hex($k_region),
+				'service key' => bin2hex($k_service),
+				'signing key' => bin2hex($k_signing),
+			] as $name => $value
+		) {
+			$this->assertStringNotContainsString($value, $log, 'debug log contains the ' . $name);
 		}
 	}
 }

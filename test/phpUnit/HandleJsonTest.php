@@ -52,6 +52,7 @@ final class HandleJsonTest extends TestCase
 			$this->fail('Expected AmazonErrors exception');
 		} catch (AmazonErrors $e) {
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(0, $e->getCode(), 'exception code');
 			$this->assertSame(
 				['FAILURE', $code, 'jsonDecoreError', 'Failed to decode json data'],
 				[$error['status'], $error['code'], $error['type'], $error['message']]

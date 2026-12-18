@@ -47,9 +47,7 @@ class AmazonDebug
 	public static function setDebug(bool $debug, ?string $id = null): void
 	{
 		self::$debug = $debug;
-		if (self::$debug === false) {
-			return;
-		}
+		// setId does nothing if debug is off
 		self::setId($id);
 	}
 

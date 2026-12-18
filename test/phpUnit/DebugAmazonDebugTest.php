@@ -97,6 +97,16 @@ final class DebugAmazonDebugTest extends TestCase
 	}
 
 	#[Test]
+	#[TestDox('AmazonDebug setDebug(false) keeps the current id')]
+	public function testDebugOffKeepsId(): void
+	{
+		AmazonIncentives\Debug\AmazonDebug::setDebug(true, 'first');
+		AmazonIncentives\Debug\AmazonDebug::setDebug(false, 'second');
+		$this->assertFalse(AmazonIncentives\Debug\AmazonDebug::getDebug());
+		$this->assertSame('first', AmazonIncentives\Debug\AmazonDebug::getId());
+	}
+
+	#[Test]
 	#[TestDox('AmazonDebug cover setId abort with no debug')]
 	public function testSetIdReturnsEarlyWhenDebugIsFalse(): void
 	{

@@ -59,6 +59,11 @@ final class ConfigEndpointTest extends TestCase
 				'localhost:8080', 'localhost',
 				'http://localhost:8080', 'us-east-1',
 			],
+			'upper case scheme with insecure flag' => [
+				'HTTP://localhost:8080', true,
+				'localhost:8080', 'localhost',
+				'http://localhost:8080', 'us-east-1',
+			],
 			'local http default port dropped' => [
 				'http://agcod-mock:80/', true,
 				'agcod-mock', 'agcod-mock',

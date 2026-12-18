@@ -85,6 +85,7 @@ final class ResponseValueTest extends TestCase
 			$this->fail('Expected AmazonErrors exception');
 		} catch (AmazonErrors $e) {
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(0, $e->getCode(), 'exception code');
 			$this->assertSame(
 				['FAILURE', 'E001', 'InvalidResponse', 'Invalid response: ' . $message],
 				[$error['status'], $error['code'], $error['type'], $error['message']]
@@ -101,6 +102,7 @@ final class ResponseValueTest extends TestCase
 			$this->fail('Expected AmazonErrors exception');
 		} catch (AmazonErrors $e) {
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(0, $e->getCode(), 'exception code');
 			$this->assertSame("Invalid response: 'block.k' must be one of a, b, got 'c'", $error['message']);
 		}
 	}
@@ -139,6 +141,7 @@ final class ResponseValueTest extends TestCase
 			$this->fail('Expected AmazonErrors exception');
 		} catch (AmazonErrors $e) {
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(0, $e->getCode(), 'exception code');
 			$this->assertSame('FAILURE', $error['status']);
 			$this->assertSame(ResponseValue::ERROR_CODE, $error['code']);
 			$this->assertSame(ResponseValue::ERROR_TYPE, $error['type']);
@@ -150,6 +153,7 @@ final class ResponseValueTest extends TestCase
 	#[TestDox('Error builder returns E001 InvalidResponse exception')]
 	public function testError(): void
 	{
+		$this->assertSame(0, ResponseValue::error('test message')->getCode());
 		$error = AmazonErrors::decodeExceptionMessage(ResponseValue::error('test message')->getMessage());
 		$this->assertSame(
 			['FAILURE', 'E001', 'InvalidResponse', 'test message'],

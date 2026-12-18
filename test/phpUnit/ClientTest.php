@@ -29,26 +29,43 @@ final class ClientTest extends TestCase
 	private function client(): Client
 	{
 		return new class extends Client {
-			public function process(string $result, int $http_code, int $err = 0): string
+			public function process(string $result, int $http_code, ?int $err = null): string
 			{
-				return $this->processResponse($result, $http_code, $err);
+				// without $err the default of processResponse is used
+				return $err === null ?
+					$this->processResponse($result, $http_code) :
+					$this->processResponse($result, $http_code, $err);
 			}
 		};
 	}
 
 	/**
-	 * @param  string $result
-	 * @param  int    $http_code
-	 * @return array<mixed> decoded error
+	 * @param  string   $result
+	 * @param  int      $http_code
+	 * @param  int|null $err       curl error number passed on, null for the default
+	 * @return array<mixed> decoded error, plus exception_code
 	 */
-	private function processError(string $result, int $http_code): array
+	private function processError(string $result, int $http_code, ?int $err = null): array
 	{
 		try {
-			$this->client()->process($result, $http_code);
+			$this->client()->process($result, $http_code, $err);
 			$this->fail('Expected AmazonErrors exception');
 		} catch (AmazonErrors $e) {
-			return AmazonErrors::decodeExceptionMessage($e->getMessage());
+			return AmazonErrors::decodeExceptionMessage($e->getMessage()) + ['exception_code' => $e->getCode()];
 		}
+	}
+
+	/**
+	 * Full message format of curl errors: fixed text with url and the curl message in []
+	 *
+	 * @param  string $prefix text before the url
+	 * @param  string $url
+	 * @param  string $suffix text after the url
+	 * @return string         regex
+	 */
+	private static function curlMessage(string $prefix, string $url, string $suffix): string
+	{
+		return '/^' . preg_quote($prefix . ' (' . $url . ')' . $suffix . ' [', '/') . '[^\]]+\]$/';
 	}
 
 	#[Test]
@@ -132,6 +149,15 @@ final class ClientTest extends TestCase
 				'message' => $error['message'],
 			]
 		);
+		// no curl error number given: exception code 0
+		$this->assertSame(0, $error['exception_code']);
+	}
+
+	#[Test]
+	#[TestDox('Curl error number is passed on as exception code')]
+	public function testErrorMappingExceptionCode(): void
+	{
+		$this->assertSame(35, $this->processError('{}', 500, 35)['exception_code']);
 	}
 
 	#[Test]
@@ -151,7 +177,30 @@ final class ClientTest extends TestCase
 			$this->assertSame(CURLE_COULDNT_CONNECT, $e->getCode());
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
 			$this->assertSame(['FAILURE', 'C002', 'CurlError'], [$error['status'], $error['code'], $error['type']]);
-			$this->assertStringStartsWith('Could not connect to AWS (' . $url . ')', $error['message']);
+			$this->assertMatchesRegularExpression(
+				self::curlMessage('Could not connect to AWS', $url, '. Please check your internet connection and try again.'),
+				$error['message']
+			);
+		}
+	}
+
+	#[Test]
+	#[TestDox('Unresolvable host is a C002 connect error')]
+	public function testCouldNotResolveHost(): void
+	{
+		// .invalid is reserved (RFC 6761) and never resolves
+		$url = 'http://agcod.nonexistent.invalid/GetAvailableFunds';
+		try {
+			(new Client(5.0, 5.0))->request($url, [], '{}');
+			$this->fail('Expected AmazonErrors exception');
+		} catch (AmazonErrors $e) {
+			$this->assertSame(CURLE_COULDNT_RESOLVE_HOST, $e->getCode());
+			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(['FAILURE', 'C002', 'CurlError'], [$error['status'], $error['code'], $error['type']]);
+			$this->assertMatchesRegularExpression(
+				self::curlMessage('Could not connect to AWS', $url, '. Please check your internet connection and try again.'),
+				$error['message']
+			);
 		}
 	}
 
@@ -166,7 +215,10 @@ final class ClientTest extends TestCase
 			$this->assertSame(CURLE_UNSUPPORTED_PROTOCOL, $e->getCode());
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
 			$this->assertSame(['FAILURE', 'C002', 'CurlError'], [$error['status'], $error['code'], $error['type']]);
-			$this->assertStringStartsWith('Unexpected error communicating with AWS: ', $error['message']);
+			$this->assertMatchesRegularExpression(
+				'/^Unexpected error communicating with AWS: [^\s].+$/',
+				$error['message']
+			);
 		}
 	}
 
@@ -194,7 +246,14 @@ final class ClientTest extends TestCase
 			$this->assertSame(CURLE_OPERATION_TIMEOUTED, $e->getCode());
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
 			$this->assertSame(['RESEND', 'T002', 'Timeout'], [$error['status'], $error['code'], $error['type']]);
-			$this->assertStringStartsWith('Request to AWS timed out (' . $url . ')', $error['message']);
+			$this->assertMatchesRegularExpression(
+				self::curlMessage(
+					'Request to AWS timed out',
+					$url,
+					'. It might have been processed, resend with the same creation request id.'
+				),
+				$error['message']
+			);
 		} finally {
 			$server->close();
 		}

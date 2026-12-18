@@ -54,6 +54,7 @@ final class ConfigValidateTest extends TestCase
 			$call();
 		} catch (AmazonErrors $e) {
 			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			$this->assertSame(0, $e->getCode(), 'exception code');
 			$this->assertSame(['FAILURE', 'C003', 'InvalidConfig'], [$error['status'], $error['code'], $error['type']]);
 			return $error['message'];
 		}

@@ -201,7 +201,6 @@ class Client implements ClientInterface
 					. '[' . $message . ']';
 				break;
 			// @codeCoverageIgnoreEnd
-			case 0:
 			default:
 				$message = 'Unexpected error communicating with AWS: ' . $message;
 		}
