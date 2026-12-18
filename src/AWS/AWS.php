@@ -44,6 +44,8 @@ class AWS
 
 	/** @var Config Configuration class with all settings */
 	private $config;
+	/** @var string|null Fixed timestamp for the currently running request */
+	private $request_timestamp = null;
 
 	/**
 	 * Initialize the main AWS class. This class prepares and sends all the actions
@@ -71,6 +73,7 @@ class AWS
 	public function getCode(float $amount, ?string $creation_id = null): CreateResponse
 	{
 		$service_operation = self::CREATE_GIFT_CARD_SERVICE;
+		$this->startRequestTimestamp();
 		$payload = $this->getGiftCardPayload($amount, $creation_id);
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
 		$date_time_string = $this->getTimestamp();
@@ -96,6 +99,7 @@ class AWS
 	public function cancelCode(string $creation_request_id, string $gift_card_id): CancelResponse
 	{
 		$service_operation = self::CANCEL_GIFT_CARD_SERVICE;
+		$this->startRequestTimestamp();
 		$payload = $this->getCancelGiftCardPayload($creation_request_id, $gift_card_id);
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
 		$date_time_string = $this->getTimestamp();
@@ -119,6 +123,7 @@ class AWS
 	public function getBalance(): CreateBalanceResponse
 	{
 		$service_operation = self::GET_AVAILABLE_FUNDS_SERVICE;
+		$this->startRequestTimestamp();
 		$payload = $this->getAvailableFundsPayload();
 		$canonical_request = $this->getCanonicalRequest($service_operation, $payload);
 		$date_time_string = $this->getTimestamp();
@@ -169,32 +174,12 @@ class AWS
 			'Date Time String' => $date_time_string
 
 		]]);
-		$KEY_QUALIFIER = self::KEY_QUALIFIER;
 		$canonical_request_hash = $this->buildHash($canonical_request);
 		$string_to_sign = $this->buildStringToSign($canonical_request_hash);
 		$authorization_value = $this->buildAuthSignature($string_to_sign);
 
-		$secret_key = $this->config->getSecret();
 		$endpoint = $this->config->getEndpoint();
-		$region_name = $this->getRegion();
-
-		$SERVICE_NAME = 'AGCODService';
-		$service_target = 'com.amazonaws.agcod.' . $SERVICE_NAME . '.' . $service_operation;
-		$date_string = $this->getDateString();
-
-		$signature_aws_key = $KEY_QUALIFIER . $secret_key;
-
-		$k_date = $this->hmac($date_string, $signature_aws_key);
-		$k_date_hexis = $this->hmac($date_string, $signature_aws_key, false);
-		$k_region = $this->hmac($region_name, $k_date);
-		$k_region_hexis = $this->hmac($region_name, $k_date, false);
-		$k_service_hexis = $this->hmac($SERVICE_NAME, $k_region, false);
-
-		AmazonDebug::writeLog([__METHOD__ => [
-			'Date' => $k_date_hexis,
-			'Region' => $k_region_hexis,
-			'Service' => $k_service_hexis,
-		]]);
+		$service_target = 'com.amazonaws.agcod.' . self::SERVICE_NAME . '.' . $service_operation;
 
 		$url = 'https://' . $endpoint . '/' . $service_operation;
 		$headers = $this->buildHeaders(
@@ -514,7 +499,20 @@ class AWS
 	 */
 	public function getTimestamp()
 	{
-		return gmdate('Ymd\THis\Z');
+		return $this->request_timestamp ?? gmdate('Ymd\THis\Z');
+	}
+
+	/**
+	 * Fix the timestamp for the request that is about to be built.
+	 * All parts of the signature (canonical request, string to sign, x-amz-date header)
+	 * must use the same timestamp, else the signature is invalid if a second
+	 * boundary is crossed while building the request
+	 *
+	 * @return void
+	 */
+	private function startRequestTimestamp(): void
+	{
+		$this->request_timestamp = gmdate('Ymd\THis\Z');
 	}
 
 	/**

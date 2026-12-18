@@ -168,7 +168,7 @@ final class AmazonIncentivesTest extends TestCase
 		if (!empty($env_folder) && $status != DotEnvLevel::SUCCESS) {
 			// abort with error
 			$this->markTestSkipped(
-				'Cannot read .env file needed for AWS tests: ' . $status
+				'Cannot read .env file needed for AWS tests: ' . $status->name
 			);
 		}
 
@@ -938,7 +938,7 @@ final class AmazonIncentivesTest extends TestCase
 		if ($status != DotEnvLevel::SUCCESS) {
 			// abort with error
 			$this->markTestSkipped(
-				'Cannot read .env file needed for AWS mock tests: ' . $status
+				'Cannot read .env file needed for AWS mock tests: ' . $status->name
 			);
 		}
 		// if no value set, set to 500
@@ -1070,7 +1070,7 @@ final class AmazonIncentivesTest extends TestCase
 		if (!empty($env_folder) && $status != DotEnvLevel::SUCCESS) {
 			// abort with error
 			$this->markTestSkipped(
-				'Cannot read .env file needed: ' . $status
+				'Cannot read .env file needed: ' . $status->name
 			);
 		} elseif (!empty($env_folder)) {
 			$this->assertEquals(
