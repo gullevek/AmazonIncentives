@@ -17,6 +17,8 @@ Based on [kamerk22/AmazonGiftCode](https://github.com/kamerk22/AmazonGiftCode), 
 
 `composer require gullevek/amazon-incentives`
 
+Upgrading from 1.x: see [UPGRADE-2.0.md](UPGRADE-2.0.md), all changes are in the [CHANGELOG](CHANGELOG.md).
+
 ## Configuration
 
 ### _ENV variables
