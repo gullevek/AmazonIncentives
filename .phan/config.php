@@ -39,9 +39,6 @@ return [
 	// type to be cast to null.
 	"null_casts_as_any_type" => false,
 
-	// Backwards Compatibility Checking
-	'backward_compatibility_checks' => true,
-
 	// Run a quick version of checks that takes less
 	// time
 	"quick_mode" => false,

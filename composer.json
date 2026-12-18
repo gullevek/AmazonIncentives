@@ -73,5 +73,10 @@
         "coverage": "Line coverage, fails if below 100%",
         "coverage-report": "Line coverage HTML report (build/coverage-report) and per class text summary",
         "coverage-branch": "Branch and path coverage HTML (build/coverage-branch) and Cobertura XML, Xdebug only, slow"
+    },
+    "extra": {
+        "ci": {
+            "coverage-minimum": 100
+        }
     }
 }
