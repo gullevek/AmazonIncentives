@@ -58,7 +58,8 @@ try {
     $error = AmazonErrors::decodeExceptionMessage($e->getMessage());
     if ($error['status'] === 'RESEND') {
         // T001 throttling, T002 timeout, F400 temporarily unavailable:
-        // retry later with the same $creation_request_id
+        // retry later with the same $creation_request_id, or let setRetry() do it
+        // (AmazonIncentives::make()->setRetry(3)->buyGiftCard(...), see README "Retries")
     }
     if ($error['code'] === 'C003') {
         // configuration problem, fix the settings, nothing was sent

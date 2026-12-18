@@ -334,6 +334,23 @@ final class AgcodFakeClientTest extends TestCase
 		// minutes, not month: within a few seconds of now
 		$this->assertLessThan(5, abs($logged->getTimestamp() - time()));
 	}
+	#[Test]
+	#[TestDox('AWS::getCode without creation request id creates one with the partner id prefix')]
+	public function testAwsGeneratesCreationRequestId(): void
+	{
+		$fake = new FakeClient();
+		$aws = new AWS(new Config('mock-key', 'mock-secret', 'Partner', self::ENDPOINT, 'JPY', false), $fake);
+		$response = $aws->getCode(500.0);
+		$sent = json_decode($fake->requests[0]['body'], true);
+		$this->assertIsArray($sent);
+		$this->assertMatchesRegularExpression('/^Partner_[0-9a-f]{13}$/', $sent['creationRequestId']);
+		$this->assertSame($sent['creationRequestId'], $response->getCreationRequestId());
+		// a given id is sent unchanged
+		$aws->getCode(500.0, 'Partner_given');
+		$sent = json_decode($fake->requests[1]['body'], true);
+		$this->assertIsArray($sent);
+		$this->assertSame('Partner_given', $sent['creationRequestId']);
+	}
 }
 
 // __END__

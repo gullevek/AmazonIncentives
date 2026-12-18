@@ -31,6 +31,9 @@ Breaking release, see [UPGRADE-2.0.md](UPGRADE-2.0.md) for the steps to upgrade 
 
 ### Added
 
+- Automatic retries for errors with status `RESEND` (`T001`, `T002`, `F400`): `AmazonIncentives::setRetry()`,
+  off by default; buying and cancelling retry with the same creation request id, waits 10 seconds and then
+  longer (backoff 2) by default
 - Request timeouts: `AWS_GIFT_CARD_TIMEOUT`, `AWS_GIFT_CARD_CONNECT_TIMEOUT` and
   `AmazonIncentives::setTimeout()`, a timeout throws `T002` with status `RESEND`
 - Endpoint and currency check before every request, invalid configuration throws `C003` (`InvalidConfig`)

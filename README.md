@@ -121,21 +121,41 @@ card (or its current state) instead of a new one:
 $aws_gc = AmazonIncentives::make()->buyGiftCard((float)$value, $creation_request_id);
 ```
 
+#### Retries
+
+Errors with status `RESEND` (`T001` throttling, `T002` timeout, `F400` temporarily unavailable) can be retried
+automatically, this is off by default:
+
+```php
+// up to 3 attempts, wait 10 seconds before the first retry, then 20 (wait * backoff)
+$aws_gc = AmazonIncentives::make()->setRetry(3)->buyGiftCard((float)$value);
+// same with all parameters: attempts, wait in seconds, backoff factor
+$aws_gc = AmazonIncentives::make()->setRetry(3, 10.0, 2.0)->buyGiftCard((float)$value);
+```
+
+* Buying and cancelling are retried with the **same** creation request id: a retry returns the gift card of
+  the first attempt instead of creating a second one. Without a given id one is created before the first attempt
+* Other errors are thrown at once, after the last attempt the last error is thrown
+* The waits block the PHP process (`usleep`), an own wait function can be given as fourth parameter
+* Retries are written to the debug log
+
 #### Throttle rates
 
 Only 10 requests per second can be sent. On a throttle exception (`T001`) wait about 10 seconds before the
-next request.
+next request (`setRetry()` does this with its default wait).
 
 Recommended to pool requests, or check when the last requests were sent and then process them.
 
 #### On F400 errors
 
-1) try again
+1) try again (`setRetry()` does this)
 2) if it failed, cancel the gift card
 3) if the cancel was ok, create it again with a different request id
 4) if 2) failed, wait a few seconds and try again
 5) if 10 seconds have passed, wait a full day
 6) if more than 24 hours have passed, contact Amazon
+
+Steps 2 to 6 are not automated: they create a new gift card with a new id.
 
 ### Cancel a gift card
 

@@ -12,6 +12,7 @@ use gullevek\AmazonIncentives\Client\ClientInterface;
 use gullevek\AmazonIncentives\Config\Config;
 use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
 use gullevek\AmazonIncentives\Debug\AmazonDebug;
+use gullevek\AmazonIncentives\Response\ResponseValue;
 
 final class AmazonIncentives
 {
@@ -23,6 +24,14 @@ final class AmazonIncentives
 	 * @var ClientInterface|null Optional client to use for all requests
 	 */
 	private $client = null;
+	/** @var int Attempts per request, 1: no retry */
+	private $retry_attempts = 1;
+	/** @var float Seconds to wait before the first retry */
+	private $retry_wait = 10.0;
+	/** @var float Factor for the wait time of each further retry */
+	private $retry_backoff = 2.0;
+	/** @var (callable(float): void)|null Waits the given seconds, null: usleep */
+	private $retry_sleep = null;
 
 	/**
 	 * AmazonGiftCode constructor.
@@ -55,6 +64,38 @@ final class AmazonIncentives
 	// PRIVATE HELPER METHODS
 	// *********************************************************************
 
+	/**
+	 * Run a request, retry it on errors with status RESEND (T001 throttling, T002 timeout,
+	 * F400 temporarily unavailable) if retries are set with setRetry().
+	 * Other errors and the error of the last attempt are thrown
+	 *
+	 * @template T
+	 * @param  callable(): T $request
+	 * @param  int           $attempt Current attempt, starts with 1
+	 * @param  float|null    $wait    Seconds to wait before the next attempt, null: the retry wait
+	 * @return T
+	 *
+	 * @throws AmazonErrors
+	 */
+	private function withRetry(callable $request, int $attempt = 1, ?float $wait = null)
+	{
+		$wait = $wait ?? $this->retry_wait;
+		try {
+			return $request();
+		} catch (AmazonErrors $e) {
+			$error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+			if ($attempt >= $this->retry_attempts || $error['status'] !== ResponseValue::STATUS_RESEND) {
+				throw $e;
+			}
+			AmazonDebug::writeLog(['retry' => ['attempt' => $attempt, 'code' => $error['code'], 'wait' => $wait]]);
+			if ($this->retry_sleep !== null) {
+				($this->retry_sleep)($wait);
+			} else {
+				\usleep((int)\round($wait * 1000000));
+			}
+			return $this->withRetry($request, $attempt + 1, $wait * $this->retry_backoff);
+		}
+	}
 	// *********************************************************************
 	// PUBLIC METHODS
 	// *********************************************************************
@@ -66,7 +107,8 @@ final class AmazonIncentives
 	 *                                          in currency value
 	 * @param  string|null $creation_request_id Override automatically created request id
 	 *                                          If not set will create a new one, or
-	 *                                          return data for created one
+	 *                                          return data for created one.
+	 *                                          Retries (setRetry) use the same id
 	 * @return Response\CreateResponse Returns new created response object or
 	 *                                 previous created if creation_request_id was used
 	 *
@@ -74,7 +116,9 @@ final class AmazonIncentives
 	 */
 	public function buyGiftCard(float $value, ?string $creation_request_id = null): Response\CreateResponse
 	{
-		return ($this->newAWS())->getCode($value, $creation_request_id);
+		// created once here: a retry with the same id returns the same gift card instead of a new one
+		$creation_request_id = $creation_request_id ?: \uniqid($this->config->getPartner() . '_');
+		return $this->withRetry(fn() => $this->newAWS()->getCode($value, $creation_request_id));
 	}
 
 
@@ -89,7 +133,7 @@ final class AmazonIncentives
 	 */
 	public function cancelGiftCard(string $creation_request_id, string $gift_card_id): Response\CancelResponse
 	{
-		return ($this->newAWS())->cancelCode($creation_request_id, $gift_card_id);
+		return $this->withRetry(fn() => $this->newAWS()->cancelCode($creation_request_id, $gift_card_id));
 	}
 
 	/**
@@ -101,7 +145,7 @@ final class AmazonIncentives
 	 */
 	public function getAvailableFunds(): Response\CreateBalanceResponse
 	{
-		return ($this->newAWS())->getBalance();
+		return $this->withRetry(fn() => $this->newAWS()->getBalance());
 	}
 
 	/**
@@ -172,6 +216,47 @@ final class AmazonIncentives
 	public function setAllowCustomEndpoint(bool $allow_custom_endpoint): AmazonIncentives
 	{
 		$this->config->setAllowCustomEndpoint($allow_custom_endpoint);
+		return $this;
+	}
+
+	/**
+	 * Retry requests that fail with status RESEND: T001 (throttling), T002 (timeout),
+	 * F400 (temporarily unavailable). Default: no retry.
+	 * buyGiftCard and cancelGiftCard retry with the same creation request id, so a retry
+	 * returns the same gift card instead of creating a new one. Other errors are thrown
+	 * at once, the error of the last attempt is thrown.
+	 * Waits $wait seconds before the first retry, then $wait * $backoff, $wait * $backoff^2, ...
+	 * (defaults: 10, 20, 40, ... seconds)
+	 *
+	 * @param  int                         $attempts Attempts per request including the first one,
+	 *                                               1 turns retries off
+	 * @param  float                       $wait     Seconds to wait before the first retry
+	 * @param  float                       $backoff  Factor for each further wait, 1 for a constant wait
+	 * @param  (callable(float): void)|null $sleep   Waits the given seconds, default usleep;
+	 *                                               for tests or own wait handling
+	 * @return AmazonIncentives                      self class
+	 *
+	 * @throws \InvalidArgumentException if attempts < 1, wait < 0 or backoff < 1
+	 */
+	public function setRetry(
+		int $attempts,
+		float $wait = 10.0,
+		float $backoff = 2.0,
+		?callable $sleep = null
+	): AmazonIncentives {
+		if ($attempts < 1) {
+			throw new \InvalidArgumentException('Retry attempts must be at least 1');
+		}
+		if ($wait < 0) {
+			throw new \InvalidArgumentException('Retry wait must not be negative');
+		}
+		if ($backoff < 1) {
+			throw new \InvalidArgumentException('Retry backoff must be at least 1');
+		}
+		$this->retry_attempts = $attempts;
+		$this->retry_wait = $wait;
+		$this->retry_backoff = $backoff;
+		$this->retry_sleep = $sleep;
 		return $this;
 	}
 
