@@ -6,7 +6,7 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 For releases before 1.3.4 see the git tags.
 
-## [1.3.4] - unreleased
+## [1.3.4] - 2026-12-18
 
 Maintenance release for PHP 7.4 to 8.1, the 2.x versions need PHP 8.2 or newer.
 
