@@ -29,7 +29,7 @@ final class AmazonErrors extends RuntimeException
 	): self {
 		// NOTE: if xdebug.show_exception_trace is set to 1 this will print ERRORS
 		return new static(
-			(json_encode([
+			(\json_encode([
 				'status' => $error_status,
 				'code' => $error_code,
 				'type' => $error_type,
@@ -52,7 +52,7 @@ final class AmazonErrors extends RuntimeException
 	 */
 	public static function decodeExceptionMessage(string $message): array
 	{
-		$message_ar = json_decode($message, true);
+		$message_ar = \json_decode($message, true);
 		// not decodable or not an array (decode errors return null): build empty block and only fill message
 		if (!\is_array($message_ar)) {
 			$message_ar = [

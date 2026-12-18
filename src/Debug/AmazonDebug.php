@@ -30,7 +30,7 @@ class AmazonDebug
 			return;
 		}
 		if ($id === null) {
-			$id = uniqid();
+			$id = \uniqid();
 		}
 		self::$id = $id;
 	}

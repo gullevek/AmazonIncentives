@@ -222,7 +222,7 @@ class AWS
 		$AUTHORIZATION_HEADER = self::AUTHORIZATION_HEADER;
 		return [
 			'Content-Type:' . $this->getContentType(),
-			'Content-Length: ' . strlen($payload),
+			'Content-Length: ' . \strlen($payload),
 			$AUTHORIZATION_HEADER . ':' . $authorization_value,
 			$X_AMZ_DATE_HEADER . ':' . $date_time_string,
 			$X_AMZ_TARGET_HEADER . ':' . $service_target,
@@ -346,7 +346,7 @@ class AWS
 	private function getGiftCardPayload(float $amount, ?string $creation_id = null): string
 	{
 		$payload = [
-			'creationRequestId' => $creation_id ?: uniqid($this->config->getPartner() . '_'),
+			'creationRequestId' => $creation_id ?: \uniqid($this->config->getPartner() . '_'),
 			'partnerId' => $this->config->getPartner(),
 			'value' =>
 				[
@@ -354,7 +354,7 @@ class AWS
 					'amount' => $amount
 				]
 		];
-		return (json_encode($payload)) ?: '';
+		return (\json_encode($payload)) ?: '';
 	}
 
 	/**
@@ -372,7 +372,7 @@ class AWS
 			'partnerId' => $this->config->getPartner(),
 			'gcId' => $gift_card_id
 		];
-		return (json_encode($payload)) ?: '';
+		return (\json_encode($payload)) ?: '';
 	}
 
 	/**
@@ -386,7 +386,7 @@ class AWS
 		$payload = [
 			'partnerId' => $this->config->getPartner(),
 		];
-		return (json_encode($payload)) ?: '';
+		return (\json_encode($payload)) ?: '';
 	}
 
 	/**
@@ -444,7 +444,7 @@ class AWS
 	 */
 	protected function buildHash(string $data): string
 	{
-		return hash('sha256', $data);
+		return \hash('sha256', $data);
 	}
 
 	/**
@@ -458,7 +458,7 @@ class AWS
 	 */
 	private function hmac(string $data, string $key, bool $raw = true): string
 	{
-		return hash_hmac('sha256', $data, $key, $raw);
+		return \hash_hmac('sha256', $data, $key, $raw);
 	}
 
 	/**
@@ -471,7 +471,7 @@ class AWS
 	 */
 	private function startRequestTimestamp(): void
 	{
-		$this->request_timestamp = gmdate('Ymd\THis\Z');
+		$this->request_timestamp = \gmdate('Ymd\THis\Z');
 	}
 
 	/**
@@ -483,7 +483,7 @@ class AWS
 	 */
 	private function getTimestamp()
 	{
-		return $this->request_timestamp ?? gmdate('Ymd\THis\Z');
+		return $this->request_timestamp ?? \gmdate('Ymd\THis\Z');
 	}
 
 	/**

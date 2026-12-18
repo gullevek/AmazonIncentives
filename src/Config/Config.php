@@ -140,7 +140,7 @@ class Config implements ConfigInterface
 	 */
 	private function envString(string $key): string
 	{
-		return !empty($_ENV[$key]) && is_string($_ENV[$key]) ? $_ENV[$key] : '';
+		return !empty($_ENV[$key]) && \is_string($_ENV[$key]) ? $_ENV[$key] : '';
 	}
 
 	/**
@@ -202,10 +202,10 @@ class Config implements ConfigInterface
 	 */
 	public function setEndpoint(string $endpoint): ConfigInterface
 	{
-		$url = parse_url($endpoint);
-		$host = is_array($url) && !empty($url['host']) ? strtolower($url['host']) : '';
-		$scheme = is_array($url) && !empty($url['scheme']) ? strtolower($url['scheme']) : self::DEFAULT_SCHEME;
-		$port = is_array($url) && !empty($url['port']) ? (int)$url['port'] : null;
+		$url = \parse_url($endpoint);
+		$host = \is_array($url) && !empty($url['host']) ? \strtolower($url['host']) : '';
+		$scheme = \is_array($url) && !empty($url['scheme']) ? \strtolower($url['scheme']) : self::DEFAULT_SCHEME;
+		$port = \is_array($url) && !empty($url['port']) ? (int)$url['port'] : null;
 		$this->endpoint_host = $host;
 		$this->endpoint_scheme = $scheme;
 		$this->endpoint = $host;

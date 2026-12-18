@@ -77,7 +77,7 @@ final class ResponseValue
 	public static function requireArray(array $data, string $key, string $path = ''): array
 	{
 		$value = self::requireKey($data, $key, $path);
-		if (!is_array($value)) {
+		if (!\is_array($value)) {
 			throw self::invalid($path, $key, 'object', $value);
 		}
 		return $value;
@@ -96,7 +96,7 @@ final class ResponseValue
 	public static function requireString(array $data, string $key, string $path = ''): string
 	{
 		$value = self::requireKey($data, $key, $path);
-		if (!is_string($value)) {
+		if (!\is_string($value)) {
 			throw self::invalid($path, $key, 'string', $value);
 		}
 		return $value;
@@ -124,7 +124,7 @@ final class ResponseValue
 		if ($value === null) {
 			return $default;
 		}
-		if (!is_string($value)) {
+		if (!\is_string($value)) {
 			throw self::invalid($path, $key, 'string or null', $value);
 		}
 		return $value;
@@ -144,7 +144,7 @@ final class ResponseValue
 	public static function requireFloat(array $data, string $key, string $path = ''): float
 	{
 		$value = self::requireKey($data, $key, $path);
-		if (!is_int($value) && !is_float($value)) {
+		if (!\is_int($value) && !\is_float($value)) {
 			throw self::invalid($path, $key, 'number', $value);
 		}
 		return (float)$value;
@@ -171,7 +171,7 @@ final class ResponseValue
 	 */
 	private static function requireKey(array $data, string $key, string $path)
 	{
-		if (!array_key_exists($key, $data)) {
+		if (!\array_key_exists($key, $data)) {
 			throw self::error('Invalid response: \'' . self::fieldName($path, $key) . '\' is missing');
 		}
 		return $data[$key];
@@ -188,7 +188,7 @@ final class ResponseValue
 	{
 		return self::error(
 			'Invalid response: \'' . self::fieldName($path, $key) . '\' must be ' . $expected
-			. ', got ' . gettype($value)
+			. ', got ' . \gettype($value)
 		);
 	}
 

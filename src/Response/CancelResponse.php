@@ -79,7 +79,7 @@ class CancelResponse
 	 */
 	public function getRawJson(): string
 	{
-		return (json_encode($this->raw_json)) ?: '';
+		return (\json_encode($this->raw_json)) ?: '';
 	}
 
 	/**

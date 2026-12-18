@@ -21,12 +21,12 @@ class Json
 	 */
 	public static function jsonDecode(string $json): array
 	{
-		$result = json_decode($json, true);
+		$result = \json_decode($json, true);
 		// decode errors return null, valid json can also be a scalar: both are not an array
 		if (!\is_array($result)) {
 			throw AmazonErrors::getError(
 				'FAILURE',
-				'J-' . json_last_error(),
+				'J-' . \json_last_error(),
 				'jsonDecoreError',
 				'Failed to decode json data',
 				0

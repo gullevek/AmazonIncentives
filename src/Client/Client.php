@@ -59,7 +59,7 @@ class Client implements ClientInterface
 	 */
 	public function request(string $url, array $headers, $params): string
 	{
-		$handle = curl_init($url);
+		$handle = \curl_init($url);
 		// curl_init only returns false on internal curl failures, cannot be triggered in tests
 		// @codeCoverageIgnoreStart
 		if ($handle === false) {
@@ -73,27 +73,27 @@ class Client implements ClientInterface
 			);
 		}
 		// @codeCoverageIgnoreEnd
-		curl_setopt($handle, CURLOPT_POST, true);
-		curl_setopt($handle, CURLOPT_HTTPHEADER, $headers);
+		\curl_setopt($handle, CURLOPT_POST, true);
+		\curl_setopt($handle, CURLOPT_HTTPHEADER, $headers);
 		// curl_setopt($handle, CURLOPT_FAILONERROR, true);
-		curl_setopt($handle, CURLOPT_POSTFIELDS, $params);
-		curl_setopt($handle, CURLOPT_RETURNTRANSFER, true);
+		\curl_setopt($handle, CURLOPT_POSTFIELDS, $params);
+		\curl_setopt($handle, CURLOPT_RETURNTRANSFER, true);
 		// millisecond timeouts, NOSIGNAL is needed for timeouts below one second
-		curl_setopt($handle, CURLOPT_NOSIGNAL, true);
-		curl_setopt($handle, CURLOPT_TIMEOUT_MS, (int)\round($this->timeout * 1000));
-		curl_setopt($handle, CURLOPT_CONNECTTIMEOUT_MS, (int)\round($this->connect_timeout * 1000));
-		$result = curl_exec($handle);
+		\curl_setopt($handle, CURLOPT_NOSIGNAL, true);
+		\curl_setopt($handle, CURLOPT_TIMEOUT_MS, (int)\round($this->timeout * 1000));
+		\curl_setopt($handle, CURLOPT_CONNECTTIMEOUT_MS, (int)\round($this->connect_timeout * 1000));
+		$result = \curl_exec($handle);
 
 		if ($result === false) {
-			$err = curl_errno($handle);
-			$message = curl_error($handle);
+			$err = \curl_errno($handle);
+			$message = \curl_error($handle);
 			$this->handleCurlError($url, $err, $message);
 		}
 
 		return $this->processResponse(
 			(string)$result,
-			(int)curl_getinfo($handle, CURLINFO_HTTP_CODE),
-			curl_errno($handle)
+			(int)\curl_getinfo($handle, CURLINFO_HTTP_CODE),
+			\curl_errno($handle)
 		);
 	}
 
@@ -127,27 +127,27 @@ class Client implements ClientInterface
 				$message = 'Rate exceeded';
 			} else {
 				// for all other error messages
-				$error_status = !is_array($result_ar['agcodResponse'] ?? null) ?
+				$error_status = !\is_array($result_ar['agcodResponse'] ?? null) ?
 					'FAILURE' : (
 						(
 						!isset($result_ar['agcodResponse']['status']) ||
-						!is_string($result_ar['agcodResponse']['status'])
+						!\is_string($result_ar['agcodResponse']['status'])
 					) ?
 						'FAILURE' : $result_ar['agcodResponse']['status']
 					);
 				$error_code = (
 					!isset($result_ar['errorCode']) ||
-					!is_string($result_ar['errorCode'])
+					!\is_string($result_ar['errorCode'])
 				) ?
 					'E999' : $result_ar['errorCode'];
 				$error_type = (
 					!isset($result_ar['errorType']) ||
-					!is_string($result_ar['errorType'])
+					!\is_string($result_ar['errorType'])
 				) ?
 					'OtherUnknownError' : $result_ar['errorType'];
 				$message = (
 					!isset($result_ar['message']) ||
-					!is_string($result_ar['message'])
+					!\is_string($result_ar['message'])
 				) ?
 					'Unknown error occured' : $result_ar['message'];
 			}

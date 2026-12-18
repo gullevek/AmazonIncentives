@@ -32,10 +32,10 @@
             "AmazonDebug::writeLog\\(.*",
             // POST is implied by CURLOPT_POSTFIELDS, NOSIGNAL only matters for
             // timeouts below one second on some systems
-            "curl_setopt\\(\\$handle, CURLOPT_(POST|NOSIGNAL), .*",
+            "\\\\?curl_setopt\\(\\$handle, CURLOPT_(POST|NOSIGNAL), .*",
             // timeout seconds to milliseconds: rounding and 999/1001 are not observable,
             // the connect timeout needs a host that never answers (network dependent)
-            "curl_setopt\\(\\$handle, CURLOPT_(TIMEOUT_MS|CONNECTTIMEOUT_MS), .*",
+            "\\\\?curl_setopt\\(\\$handle, CURLOPT_(TIMEOUT_MS|CONNECTTIMEOUT_MS), .*",
             // parse_url already returns the port as int, the cast is for static analysis
             "\\$port = .*\\(int\\)\\$url\\['port'\\].*"
         ]
