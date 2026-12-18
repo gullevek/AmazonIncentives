@@ -1,31 +1,75 @@
 # Amazon Incentives - Gift Codes on Demand stand alone class
 
-This is a abastract from [https://github.com/kamerk22/AmazonGiftCod](https://github.com/kamerk22/AmazonGiftCode) to be not dependend on Laravel base code.
+Amazon Gift Codes On Demand (AGCOD) client for the Amazon Incentives API: buy and cancel gift cards and check
+the available funds.
 
-Amazon Gift Codes On Demand (AGCOD). Integration for Amazon Incentive API.
+Based on [kamerk22/AmazonGiftCode](https://github.com/kamerk22/AmazonGiftCode), without the dependency on Laravel.
 
 [General Amazon Incentives Documentation](https://developer.amazon.com/docs/incentives-api/digital-gift-cards.html)
+
+## Requirements
+
+* PHP 8.2 or newer (tested with PHP 8.2 to 8.5, PHP 8.6 experimental)
+* PHP curl extension
+* Amazon Incentives API account: partner ID, access key and secret key (sandbox credentials for testing)
 
 ## How to install
 
 `composer require gullevek/amazon-incentives`
 
-## _ENV variables needed
+## Configuration
 
-Uses .env file to load configuration data
+### _ENV variables
 
-The below keys are searched in the _ENV file for loading
+The settings are read from `$_ENV`. The library does not load `.env` files itself, use a loader for that
+(eg [gullevek/dotenv](https://packagist.org/packages/gullevek/dotenv)) or pass the values in code, see below.
 
-* AWS_GIFT_CARD_KEY
-* AWS_GIFT_CARD_SECRET
-* AWS_GIFT_CARD_PARTNER_ID
-* AWS_GIFT_CARD_ENDPOINT
-* AWS_GIFT_CARD_CURRENCY
-* AWS_GIFT_CARD_ALLOW_INSECURE (1/0, optional, allow `http://` endpoints for local mock servers, never used for amazon.com hosts)
-* AWS_GIFT_CARD_TIMEOUT (seconds, optional, total request timeout, default 30)
-* AWS_GIFT_CARD_CONNECT_TIMEOUT (seconds, optional, connect timeout, default 5)
-* AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT (1/0, optional, allow endpoint hosts that are not Amazon Incentives API hosts, eg https mock servers or proxies)
-* AWS_DEBUG (1/0)
+| Variable | Required | Description |
+| --- | --- | --- |
+| AWS_GIFT_CARD_KEY | yes | Access key |
+| AWS_GIFT_CARD_SECRET | yes | Secret key |
+| AWS_GIFT_CARD_PARTNER_ID | yes | Partner ID, also the prefix of the creation request ids |
+| AWS_GIFT_CARD_ENDPOINT | yes | Endpoint URL, see [Endpoints and currencies](#endpoints-and-currencies) |
+| AWS_GIFT_CARD_CURRENCY | to buy | Currency, eg USD, EUR, JPY, must be valid for the endpoint region |
+| AWS_GIFT_CARD_TIMEOUT | no | Total request timeout in seconds, default 30 |
+| AWS_GIFT_CARD_CONNECT_TIMEOUT | no | Connect timeout in seconds, default 5 |
+| AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT | no | 1/0, allow endpoint hosts that are not Amazon Incentives API hosts, eg https mock servers or proxies |
+| AWS_GIFT_CARD_ALLOW_INSECURE | no | 1/0, allow `http://` endpoints for local mock servers, never used for amazon.com hosts |
+| AWS_DEBUG | no | 1/0, debug log, default off, see [Debugging](#debugging) |
+
+### Settings in code
+
+The settings can also be passed to `make()` (or the constructor). Parameters with a value override `$_ENV`,
+`null`, empty strings and `false` fall back to the `$_ENV` value (so `false` for debug does not turn off
+`AWS_DEBUG=1`):
+
+```php
+use gullevek\AmazonIncentives\AmazonIncentives;
+
+$agcod = AmazonIncentives::make(
+    'access key',
+    'secret key',
+    'partner id',
+    'https://agcod-v2-gamma.amazon.com',
+    'USD',
+    false, // debug, optional
+    false  // allow insecure http endpoints, optional
+);
+```
+
+Optional settings, they override `$_ENV`:
+
+```php
+$agcod
+    // total 10 seconds, connect 2 seconds (connect timeout is optional)
+    ->setTimeout(10.0, 2.0)
+    // allow a host that is not an Amazon Incentives API host
+    ->setAllowCustomEndpoint(true)
+    // use an own client instead of the curl client, see "Testing your integration"
+    ->setClient($client);
+```
+
+Timeouts must be larger than 0, else an `InvalidArgumentException` is thrown (also for invalid _ENV values).
 
 ### Endpoints and currencies
 
@@ -43,177 +87,182 @@ Other hosts need `AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT=1` or `setAllowCustomEndpo
 `http://` endpoints with `AWS_GIFT_CARD_ALLOW_INSECURE` are allowed automatically.
 For custom hosts the currency must be 3 upper case letters, the region check is skipped.
 
-Timeouts can also be set in code, this overrides the _ENV values:
-
-```php
-// total 10 seconds, connect 2 seconds; connect timeout is optional
-$aws_gc = AmazonIncentives::make()->setTimeout(10.0, 2.0)->buyGiftCard((float)$value);
-```
-
-Timeouts must be larger than 0, else an `InvalidArgumentException` is thrown.
-
 ## How to use
 
-The above _ENV variables must be set (Except AWS_DEBUG, defaults to off).
-
-### create gift card
+### Buy a gift card
 
 ```php
 use gullevek\AmazonIncentives\AmazonIncentives;
+use gullevek\AmazonIncentives\Response\ResponseValue;
+
 // buy a gift card with a value
 $value = 500;
 $aws_gc = AmazonIncentives::make()->buyGiftCard((float)$value);
-// the two below are need if we want to cancel the card
-// get gift card id (gcID)
+// the two below are needed to cancel the card
+// gift card id (gcId)
 $aws_gc->getId();
-// get creation request id (creationRequestId)
+// creation request id (creationRequestId), <partner id>_<unique id>
 $aws_gc->getCreationRequestId();
-// the one below must be printed to the user
+// the claim code must be shown to the user
 $aws_gc->getClaimCode();
-// check status (SUCCESS/RESEND/FAILURE)
-// constants: ResponseValue::STATUS_SUCCESS, STATUS_RESEND, STATUS_FAILURE
+// SUCCESS, RESEND or FAILURE: ResponseValue::STATUS_SUCCESS, STATUS_RESEND, STATUS_FAILURE
 $aws_gc->getStatus();
 // others:
-// getAmount, getCurrency
+// getValue (amount), getCurrency, getExpirationDate (empty if not set),
+// getCardStatus (eg Fulfilled, RefundedToPurchaser), getRawJson, getLog
 ```
 
-#### Throttle Rates
+A creation request id can be given as second parameter, buying again with the same id returns the same gift
+card (or its current state) instead of a new one:
 
-Note that you can only send 10 requests per second. On a Throttle Excepion you need to wait about 10s to create another request.
+```php
+$aws_gc = AmazonIncentives::make()->buyGiftCard((float)$value, $creation_request_id);
+```
 
-Recommended to pool requests. Or check when last requests where sent and then process them.
+#### Throttle rates
+
+Only 10 requests per second can be sent. On a throttle exception (`T001`) wait about 10 seconds before the
+next request.
+
+Recommended to pool requests, or check when the last requests were sent and then process them.
 
 #### On F400 errors
 
 1) try again
-2) if failed run cancel gift card
-3) if cance ok try create again with different request id
-4) if 2) failed, wait a view seconds and try again
-5) if 10s elapse, we need to wait a full day
-6) if >24h call Amazon
+2) if it failed, cancel the gift card
+3) if the cancel was ok, create it again with a different request id
+4) if 2) failed, wait a few seconds and try again
+5) if 10 seconds have passed, wait a full day
+6) if more than 24 hours have passed, contact Amazon
 
-### cancel gift card
+### Cancel a gift card
 
 ```php
-// use getCreationRequestId() and getId() from request
-$aws_gc = gullevek\AmazonIncentives\AmazonIncentives::make()->cancelGiftCard($creation_request_id, $gift_card_id);
-// return is as above
+// use getCreationRequestId() and getId() from the buy request
+$aws_gc = AmazonIncentives::make()->cancelGiftCard($creation_request_id, $gift_card_id);
+// getStatus, getId, getCreationRequestId, getRawJson, getLog
 ```
 
-### check balance
+### Check the available funds
 
 ```php
-$aws_gc = gullevek\AmazonIncentives\AmazonIncentives::make()->getAvailableFunds();
+$aws_gc = AmazonIncentives::make()->getAvailableFunds();
+// getStatus, getAmount, getCurrency, getTimestamp, getRawJson, getLog
 ```
 
 ## Exceptions
 
-If the HTTPS request does not return 220 OK it will throw an exception.
+All errors from Amazon, curl, invalid responses and invalid configuration throw a
+`gullevek\AmazonIncentives\Exceptions\AmazonErrors` exception (a `RuntimeException`), Amazon HTTP status codes
+other than 200 included.
 
-The error code is the curl handler error code.
-The error message is json encoded array with the layout
-
-Use
+* `getCode()` is the curl error number, 0 if there was no curl error
+* `getMessage()` is a json encoded array, decode it with:
 
 ```php
-$exception_array = gullevek\AmazonIncentives\AmazonIncentives::decodeExceptionMessage($exception_message);
+use gullevek\AmazonIncentives\Exceptions\AmazonErrors;
+
+try {
+    $aws_gc = AmazonIncentives::make()->buyGiftCard((float)$value);
+} catch (AmazonErrors $e) {
+    $error = AmazonErrors::decodeExceptionMessage($e->getMessage());
+}
 ```
 
-to extract the below array from the thrown exception
+The decoded array:
 
 ```php
 [
-    'status' => 'AWS Status FAILURE or RESEND',
-    'code' => 'AWS Error Code Fnnn',
-    'type' => 'AWS Error info',
-    'message' => 'AWS long error message',
-    'log_id' => 'If logging is on the current log id',
-    'log' => 'The complete log collected over all calls',
+    'status' => 'FAILURE or RESEND',
+    'code' => 'Amazon error code Fnnn or one of the codes below',
+    'type' => 'Error type, eg InsufficientFunds',
+    'message' => 'Long error message',
+    'log_id' => 'If debug is on the current log id',
+    'log' => 'The complete debug log collected over all calls',
 ]
 ```
 
 `status`, `code` and `type` must be checked on a failure.
 
-## Other Errors from exceptions
+`AmazonIncentives::decodeExceptionMessage()` still works, but is deprecated.
 
-### T001
+Invalid timeouts throw an `InvalidArgumentException` instead, see [Settings in code](#settings-in-code).
 
-if code is T001 then this is a request flood error:
-In this case the request has to be resend after a certain waiting period.
+## Error codes
 
-### T002
+Amazon error codes (`F100` to `F500`) are passed on as they are, the library adds these:
 
-if code is T002 (status RESEND, type Timeout) the request timed out.
-Amazon might have processed it anyway: resend with the **same** creation request id,
-the API returns the already created gift card instead of creating a new one.
+| Code | Status | Meaning |
+| --- | --- | --- |
+| T001 | RESEND | Throttled (`Rate exceeded`), resend after a waiting period |
+| T002 | RESEND | Timeout. Amazon might have processed the request anyway: resend with the **same** creation request id, the API returns the already created gift card instead of creating a new one |
+| E001 | FAILURE | Malformed response from Amazon: a required field is missing, has the wrong type or `status` is not one of SUCCESS, FAILURE, RESEND. Type `InvalidResponse`, the message names the field, eg `Invalid response: 'cardInfo.value.amount' is missing` |
+| E999 | FAILURE | Other error response without Amazon error code |
+| C001 | FAILURE | curl could not be initialized |
+| C002 | FAILURE | curl error, eg could not connect or resolve the host |
+| C003 | FAILURE | Invalid configuration, nothing was sent to Amazon: endpoint not set or not an Amazon Incentives API host, currency not set, not a currency code or not valid for the endpoint region. Type `InvalidConfig`, the message names the problem |
+| J-number | FAILURE | JSON decode error, the number is the json error code |
 
-### E999
-
-if code is E999 some other critical error has happened
-
-### E001
-
-if code is E001 the response data from Amazon is malformed: a required field is missing, has the wrong type
-or `status` is not one of SUCCESS, FAILURE, RESEND.
-Type is `InvalidResponse`, the message names the field, eg `Invalid response: 'cardInfo.value.amount' is missing`
-
-### C001
-
-fif code is C001 curl failed to init
-
-### C002
-
-if code is C002 a curl error has happened
-
-### C003
-
-if code is C003 (type InvalidConfig) the configuration is invalid, nothing was sent to Amazon:
-endpoint not set or not an Amazon Incentives API host, currency not set, not a currency code
-or not valid for the endpoint region. The message names the problem.
-
-### J-number
-
-if a JSON error was encountered during some encoding this error will be found.
-The number is the json error code.
-
-### empty error code
-
-any other NON amazon error will have only 'message' set if run through decode
+Exception messages that are not json (eg from other exceptions) decode to an array with only `message` set.
 
 ## Debugging
 
-If AWS_DEBUG is set to 1 and internal array will be written with debug info.
+With `AWS_DEBUG=1` (or debug set in code) a debug log is collected, handled by
+`gullevek\AmazonIncentives\Debug\AmazonDebug`. Each `AmazonIncentives` instance sets a new log id.
 
-The gulleek\AmazonIncentives\Debug\AmazonDebug class handles all this.
+* After a successful request the log is returned by `getLog()` of the response object
+* On an exception the log is part of the exception message (`log_id`, `log`)
+* Own entries can be written with `AmazonDebug::writeLog(['foo' => 'bar']);`
 
-In the gulleek\AmazonIncentives\AmazonIncentives main class the debugger gets set
+> [!WARNING]
+> The debug log contains the request payloads (partner id, creation request ids, amounts) and error
+> responses. It does not contain the secret key or signing keys. Do not show exception messages or debug logs to
+> end users, and do not keep debug on in production.
 
-* setDebug that turns debugger on/off and if on sets unique id (getId to check)
+`AmazonIncentives::checkMe()` returns `$_ENV`, the configuration and the access key: for debugging only,
+it contains the secret key.
 
-New entries can be written with
+## Testing your integration
 
-`AmazonDebug::writeLog(['foo' => 'bar']);`
+* Use the sandbox (gamma) endpoints with sandbox credentials. The sandbox returns fixed results for special
+  creation request ids, eg `F0000` (success) or `F3003` (insufficient funds), see the Amazon Incentives API
+  documentation
+* Without network: implement `gullevek\AmazonIncentives\Client\ClientInterface` and set it with `setClient()`,
+  it gets the signed request (url, headers, payload) and returns the response json:
 
-On sucessful run the log data is accessable with `$aws->getLog()`
-On exception the log data is in the error message json (see exceptions)
+```php
+use gullevek\AmazonIncentives\Client\ClientInterface;
+
+final class FixedResponseClient implements ClientInterface
+{
+    public function request(string $url, array $headers, $params): string
+    {
+        return '{"availableFunds":{"amount":100,"currencyCode":"USD"},"status":"SUCCESS","timestamp":"20260101T000000Z"}';
+    }
+}
+
+$funds = AmazonIncentives::make() // endpoint, keys etc from $_ENV as usual
+    ->setClient(new FixedResponseClient())
+    ->getAvailableFunds();
+```
 
 ## Development
 
-Run `composer install` or `phive install` to setup the tools
+Run `composer install` to set up the tools, `phive install` is only needed for Infection (mutation testing).
 
 phpcs config is stored in `phpcs.xml` and should be picked up by the standard tools
 
 * we use tabs instead of spaces for indents, the rest is standard PSR1+PSR12
+* `composer format-check` checks, `composer format` fixes
 
-### Phan
+### Static analysis
 
-`vendor/bin/phan --analyze-twice` or `tools/phan --analyze-twice`
+* Phan: `composer phan`
+* PHPStan: `composer phpstan`, level 10
 
-### PHPstan
-
-`vendor/bin/phpstan` or `tools/phpstan`
-
-> [!notice] Level 9 is set as we have various mixed values that cannot be easily changed into a direct value type
+PHPStan analyses for all supported PHP versions (`phpVersion` in `phpstan.neon`, PHP 8.2 to 8.6), not only the
+running one: this reports eg functions that do not exist in PHP 8.2. Keep it in sync with the PHP version in
+`composer.json`.
 
 ### PHPUnit
 
@@ -231,6 +280,9 @@ Run from the base folder via composer (or the same named `make` targets):
 Sandbox tests are skipped if `test/.env` cannot be read, see `test/.env.example`.
 Direct call: `vendor/bin/phpunit --exclude-group sandbox` or `vendor/bin/phpunit --group sandbox`
 
+PHPUnit 11.5, 12.5 and 13 are supported (composer picks the newest one for the PHP version), so the tests
+can only use what all three have.
+
 ### Mutation testing
 
 [Infection](https://infection.github.io/) changes the code in `src/` in small ways (eg `===` to `!==`, removed calls)
@@ -246,7 +298,7 @@ but not verified by any assertion.
 ### Local AGCOD mock
 
 AWS emulators like LocalStack, floci or fakecloud do not implement AGCOD, it is not an AWS service.
-A local mock is in `test/mock-server/`:
+A local mock is in `test/mock-server/` (only in the repository, not in the composer package):
 
 * `AgcodMockServer.php`: GetAvailableFunds, CreateGiftCard, CancelGiftCard with SigV4 signature check.
   creationRequestId `F0000`-`F5000` return the same results as the AWS gamma sandbox mock codes,
@@ -268,18 +320,26 @@ AWS_GIFT_CARD_SECRET=mock-secret
 Server settings via env: `AGCOD_MOCK_KEY`, `AGCOD_MOCK_SECRET`, `AGCOD_MOCK_CURRENCY`, `AGCOD_MOCK_FUNDS`,
 `AGCOD_MOCK_VERIFY_SIGNATURE` (0 to turn off).
 
-Without network, inject a client:
+In the tests, without network, the mock is used in process through `test\phpUnit\Support\FakeClient`:
 
 ```php
 use test\phpUnit\Support\FakeClient;
-$agcod = AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', 'https://agcod-v2-gamma.amazon.com', 'JPY')
+$agcod = AmazonIncentives::make('mock-key', 'mock-secret', 'Partner', 'https://agcod-v2-gamma.amazon.com', 'USD')
     ->setClient(new FakeClient());
 ```
-
-Any `ClientInterface` implementation can be set with `setClient()`.
 
 For an `https://` mock server (custom host) set `AWS_GIFT_CARD_ALLOW_CUSTOM_ENDPOINT=1` or call
 `setAllowCustomEndpoint(true)`, `http://` mock servers only need `AWS_GIFT_CARD_ALLOW_INSECURE=1`.
 
 Tests: `test/phpUnit/AgcodFakeClientTest.php` (in process) and `test/phpUnit/AgcodMockHttpServerTest.php`
 (starts `php -S` itself, or uses `AGCOD_MOCK_URL` if set).
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`):
+
+* PHP checks and tests: phpcs, phan, phpstan, composer audit and the tests (without the sandbox group) on
+  PHP 8.2 to 8.5, PHP 8.6 experimental (not blocking); line coverage must be at least
+  `extra.ci.coverage-minimum` in `composer.json`
+* Mutation tests: Infection on PHP 8.5
+* AWS sandbox tests: once, after the checks, skipped if the sandbox secrets are not set
