@@ -54,9 +54,14 @@ final class AgcodMockHttpServerTest extends TestCase
 			'AGCOD_MOCK_CURRENCY' => 'JPY',
 			'AGCOD_MOCK_FUNDS' => '5000',
 		]);
+		// output is discarded by the shell redirect: do not open /dev/null from PHP
+		// (Infection replaces the file:// stream wrapper, the descriptor then has no real
+		// file descriptor and proc_open fails with "Bad file descriptor")
+		// exec: the shell is replaced by php, so proc_terminate stops the server
 		$process = proc_open(
-			[PHP_BINARY, '-S', '127.0.0.1:' . $port, $router],
-			[0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+			'exec ' . escapeshellarg(PHP_BINARY) . ' -S ' . escapeshellarg('127.0.0.1:' . $port)
+				. ' ' . escapeshellarg($router) . ' > /dev/null 2>&1',
+			[],
 			$pipes,
 			null,
 			$env

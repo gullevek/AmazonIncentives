@@ -4,3 +4,4 @@ phpunit.xml	export-ignore
 psalm.xml	export-ignore
 .phan/	export-ignore
 .*	export-ignore
+infection.json5	export-ignore

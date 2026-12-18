@@ -65,6 +65,11 @@
         "coverage-branch": [
             "Composer\\Config::disableProcessTimeout",
             "@php -d xdebug.mode=coverage vendor/bin/phpunit --path-coverage --coverage-html build/coverage-branch --coverage-cobertura build/cobertura.xml --coverage-text"
+        ],
+        "mutation": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv XDEBUG_MODE=coverage",
+            "@php tools/infection --threads=max --no-progress"
         ]
     },
     "scripts-descriptions": {
@@ -72,7 +77,8 @@
         "test-sandbox": "Run only the live AWS sandbox tests, needs test/.env with sandbox credentials (slow)",
         "coverage": "Line coverage, fails if below 100%",
         "coverage-report": "Line coverage HTML report (build/coverage-report) and per class text summary",
-        "coverage-branch": "Branch and path coverage HTML (build/coverage-branch) and Cobertura XML, Xdebug only, slow"
+        "coverage-branch": "Branch and path coverage HTML (build/coverage-branch) and Cobertura XML, Xdebug only, slow",
+        "mutation": "Mutation testing with Infection (tools/infection via phive), fails below 100% MSI, report in build/infection"
     },
     "extra": {
         "ci": {

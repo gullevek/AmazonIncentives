@@ -33,6 +33,36 @@ jobs:
       # repository variable DISABLE_PHAN=disable skips phan
       disable-phan: ${{ vars.DISABLE_PHAN == 'disable' }}
 
+  # mutation testing with Infection (minimum MSI from infection.json5), once on one PHP version,
+  # the results do not depend on it; Infection is installed by setup-php (not a composer dependency)
+  mutation-tests:
+    name: Mutation tests
+    needs: checks-and-tests
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        php-version: '8.5'
+        extensions: mbstring, intl
+        tools: composer:2, infection
+        coverage: xdebug
+    - name: Install dependencies
+      run: composer install --prefer-dist --no-interaction --no-progress
+    - name: Run Infection
+      run: infection --threads=max --no-progress --no-interaction
+    - name: Upload Infection report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: infection-report
+        path: build/infection/
+        if-no-files-found: ignore
+
   # live tests against the AWS AGCOD sandbox (gamma), once and only after the checks passed,
   # skipped if the sandbox secrets are not set (eg pull requests from forks)
   sandbox-tests:

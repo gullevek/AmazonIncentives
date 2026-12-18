@@ -1,0 +1,43 @@
+{
+    // Mutation testing: https://infection.github.io/guide/
+    // run with: composer mutation (needs Infection, phive install, and Xdebug or PCOV)
+    "$schema": "https://raw.githubusercontent.com/infection/infection/0.35.16/resources/schema.json",
+    "source": {
+        "directories": [
+            "src"
+        ]
+    },
+    "phpUnit": {
+        "configDir": ".",
+        // the project PHPUnit from composer (version picked per PHP version)
+        "customPath": "vendor/bin/phpunit"
+    },
+    // never run the live AWS sandbox tests, Infection runs the tests many times
+    "testFrameworkOptions": "--exclude-group=sandbox",
+    "tmpDir": "tmp/infection",
+    "timeout": 10,
+    // every mutant must be killed (harmless ones are ignored below with a reason)
+    "minMsi": 100,
+    "minCoveredMsi": 100,
+    "logs": {
+        "text": "build/infection/infection.log",
+        "summary": "build/infection/summary.log",
+        "html": "build/infection/infection.html",
+        "perMutator": "build/infection/per-mutator.md"
+    },
+    "mutators": {
+        "@default": true,
+        "global-ignoreSourceCodeByRegex": [
+            // debug log entries, no behaviour
+            "AmazonDebug::writeLog\\(.*",
+            // POST is implied by CURLOPT_POSTFIELDS, NOSIGNAL only matters for
+            // timeouts below one second on some systems
+            "curl_setopt\\(\\$handle, CURLOPT_(POST|NOSIGNAL), .*",
+            // timeout seconds to milliseconds: rounding and 999/1001 are not observable,
+            // the connect timeout needs a host that never answers (network dependent)
+            "curl_setopt\\(\\$handle, CURLOPT_(TIMEOUT_MS|CONNECTTIMEOUT_MS), .*",
+            // parse_url already returns the port as int, the cast is for static analysis
+            "\\$port = .*\\(int\\)\\$url\\['port'\\].*"
+        ]
+    }
+}

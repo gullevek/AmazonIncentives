@@ -1,12 +1,16 @@
 default:
 
+audit:
+	cd www && composer audit --no-dev --no-scripts --no-plugins --no-interaction
+update:
+	cd www && composer dump-autoload
+# 	@$(MAKE) audit
 # always run composer update on self and www
 # www uses a classmap on lib/, dump-autoload picks up new classes
-update:
+package-update:
 	composer update
-	composer update
-	composer dump-autoload
-#	composer audit --no-dev --no-scripts --no-plugins --no-interaction
+	cd www && composer update
+	@$(MAKE) update
 
 check: update format-check lint test
 
@@ -46,4 +50,8 @@ coverage-report: update
 coverage-branch: update
 	composer coverage-branch
 
-.PHONY: all update format-check format lint lint-phan lint-phpstan test test-sandbox coverage coverage-report coverage-branch
+# Mutation testing with Infection (install: phive install), report in build/infection
+mutation: update
+	composer mutation
+
+.PHONY: all update format-check format lint lint-phan lint-phpstan test test-sandbox coverage coverage-report coverage-branch mutation

@@ -226,9 +226,22 @@ Run from the base folder via composer (or the same named `make` targets):
 | `composer coverage` | all tests with line coverage, fails below 100% |
 | `composer coverage-report` | line coverage HTML report in `build/coverage-report` |
 | `composer coverage-branch` | branch and path coverage HTML in `build/coverage-branch` (Xdebug only) |
+| `composer mutation` | mutation testing with Infection, fails below 100% MSI, report in `build/infection` |
 
 Sandbox tests are skipped if `test/.env` cannot be read, see `test/.env.example`.
 Direct call: `vendor/bin/phpunit --exclude-group sandbox` or `vendor/bin/phpunit --group sandbox`
+
+### Mutation testing
+
+[Infection](https://infection.github.io/) changes the code in `src/` in small ways (eg `===` to `!==`, removed calls)
+and runs the tests that cover the changed line. A mutant that no test detects shows code that is executed,
+but not verified by any assertion.
+
+* Install: `phive install` (Infection is a phar in `tools/`, not a composer dependency: it needs PHP 8.3+)
+* Run: `composer mutation` or `make mutation`, needs Xdebug or PCOV
+* Configuration: `infection.json5`, the sandbox tests are never run, the minimum MSI is 100%
+* Mutations without observable behaviour (debug log calls, some curl options) are ignored in the configuration,
+  each with a reason
 
 ### Local AGCOD mock
 
