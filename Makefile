@@ -1,15 +1,14 @@
 default:
 
 audit:
-	cd www && composer audit --no-dev --no-scripts --no-plugins --no-interaction
+	composer audit --no-dev --no-scripts --no-plugins --no-interaction
 update:
-	cd www && composer dump-autoload
+	composer dump-autoload
 # 	@$(MAKE) audit
 # always run composer update on self and www
 # www uses a classmap on lib/, dump-autoload picks up new classes
 package-update:
 	composer update
-	cd www && composer update
 	@$(MAKE) update
 
 check: update format-check lint test
