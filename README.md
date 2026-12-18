@@ -336,6 +336,15 @@ A local mock is in `test/mock-server/` (only in the repository, not in the compo
 php -S 127.0.0.1:8080 test/mock-server/router.php
 ```
 
+or with Docker (`php:8.5-cli` image, no local PHP needed, `test/mock-server/compose.yaml`):
+
+```sh
+docker compose -f test/mock-server/compose.yaml up -d --wait
+docker compose -f test/mock-server/compose.yaml down
+```
+
+The host port is 8080, change it with `AGCOD_MOCK_PORT`. Then use the mock with:
+
 ```sh
 AWS_GIFT_CARD_ENDPOINT=http://127.0.0.1:8080
 AWS_GIFT_CARD_ALLOW_INSECURE=1
@@ -343,8 +352,8 @@ AWS_GIFT_CARD_KEY=mock-key
 AWS_GIFT_CARD_SECRET=mock-secret
 ```
 
-Server settings via env: `AGCOD_MOCK_KEY`, `AGCOD_MOCK_SECRET`, `AGCOD_MOCK_CURRENCY`, `AGCOD_MOCK_FUNDS`,
-`AGCOD_MOCK_VERIFY_SIGNATURE` (0 to turn off).
+Server settings via env (also for docker compose): `AGCOD_MOCK_KEY`, `AGCOD_MOCK_SECRET`, `AGCOD_MOCK_CURRENCY`,
+`AGCOD_MOCK_FUNDS` (default 10000), `AGCOD_MOCK_VERIFY_SIGNATURE` (0 to turn off).
 
 In the tests, without network, the mock is used in process through `test\phpUnit\Support\FakeClient`:
 
@@ -358,7 +367,9 @@ For an `https://` mock server (custom host) set `AWS_GIFT_CARD_ALLOW_CUSTOM_ENDP
 `setAllowCustomEndpoint(true)`, `http://` mock servers only need `AWS_GIFT_CARD_ALLOW_INSECURE=1`.
 
 Tests: `test/phpUnit/AgcodFakeClientTest.php` (in process) and `test/phpUnit/AgcodMockHttpServerTest.php`
-(starts `php -S` itself, or uses `AGCOD_MOCK_URL` if set).
+(starts `php -S` itself, or uses `AGCOD_MOCK_URL` if set, eg for the docker compose server:
+`AGCOD_MOCK_URL=http://127.0.0.1:8080 vendor/bin/phpunit test/phpUnit/AgcodMockHttpServerTest.php`;
+if the server has other funds than the default, set the same `AGCOD_MOCK_FUNDS` for the test).
 
 ### CI
 

@@ -30,12 +30,17 @@ final class AgcodMockHttpServerTest extends TestCase
 	private static $url = '';
 	/** @var string */
 	private static $error = '';
+	/** @var float available funds the mock server returns */
+	private static $funds = 5000.0;
 
 	public static function setUpBeforeClass(): void
 	{
 		$external = getenv('AGCOD_MOCK_URL');
 		if (is_string($external) && $external !== '') {
 			self::$url = rtrim($external, '/');
+			// external server (eg docker compose): its AGCOD_MOCK_FUNDS, default of the mock server
+			$funds = getenv('AGCOD_MOCK_FUNDS');
+			self::$funds = (float)(is_string($funds) && $funds !== '' ? $funds : '10000');
 			return;
 		}
 		// find a free port
@@ -117,7 +122,7 @@ final class AgcodMockHttpServerTest extends TestCase
 		$agcod = $this->agcod();
 		$funds = $agcod->getAvailableFunds();
 		$this->assertSame('SUCCESS', $funds->getStatus());
-		$this->assertSame(5000.0, $funds->getAmount());
+		$this->assertSame(self::$funds, $funds->getAmount());
 
 		$card = $agcod->buyGiftCard(1000.0);
 		$this->assertSame('SUCCESS', $card->getStatus());

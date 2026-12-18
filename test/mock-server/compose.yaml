@@ -1,0 +1,39 @@
+# Local AGCOD (Amazon Gift Codes On Demand) mock server, see README "Local AGCOD mock"
+#
+# start: docker compose -f test/mock-server/compose.yaml up -d --wait
+# use:   AWS_GIFT_CARD_ENDPOINT=http://127.0.0.1:8080 AWS_GIFT_CARD_ALLOW_INSECURE=1
+#        AWS_GIFT_CARD_KEY=mock-key AWS_GIFT_CARD_SECRET=mock-secret
+# tests: AGCOD_MOCK_URL=http://127.0.0.1:8080 vendor/bin/phpunit test/phpUnit/AgcodMockHttpServerTest.php
+# stop:  docker compose -f test/mock-server/compose.yaml down
+#
+# settings (environment or .env next to this file): AGCOD_MOCK_PORT (host port, default 8080),
+# AGCOD_MOCK_KEY, AGCOD_MOCK_SECRET, AGCOD_MOCK_CURRENCY, AGCOD_MOCK_FUNDS, AGCOD_MOCK_VERIFY_SIGNATURE
+
+name: agcod-mock
+
+services:
+  agcod-mock:
+    image: php:8.5-cli
+    working_dir: /app
+    # the mock server code, read only
+    volumes:
+      - ./:/app:ro
+    command: ["php", "-S", "0.0.0.0:8080", "router.php"]
+    ports:
+      - "${AGCOD_MOCK_PORT:-8080}:8080"
+    environment:
+      AGCOD_MOCK_KEY: ${AGCOD_MOCK_KEY:-mock-key}
+      AGCOD_MOCK_SECRET: ${AGCOD_MOCK_SECRET:-mock-secret}
+      AGCOD_MOCK_CURRENCY: ${AGCOD_MOCK_CURRENCY:-JPY}
+      AGCOD_MOCK_FUNDS: ${AGCOD_MOCK_FUNDS:-10000}
+      AGCOD_MOCK_VERIFY_SIGNATURE: ${AGCOD_MOCK_VERIFY_SIGNATURE:-1}
+      # several worker processes, parallel requests do not wait for each other
+      PHP_CLI_SERVER_WORKERS: 4
+    # fast checks while starting (up --wait), then rarely: each check is a log line
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8080) ? 0 : 1);"]
+      start_period: 15s
+      start_interval: 1s
+      interval: 30s
+      timeout: 2s
+      retries: 3
