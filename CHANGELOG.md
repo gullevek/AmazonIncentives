@@ -21,8 +21,9 @@ Maintenance release for PHP 7.4 to 8.1, the 2.x versions need PHP 8.2 or newer.
 
 - Request signing used the current time in several places: when a second boundary was crossed while a request
   was built, the signature was invalid. One fixed timestamp is used per request
+- Debug log timestamp of the AWS class showed the month instead of the minutes and no microseconds
 
 ### Development
 
-- Tests: signing and debug log tests (`SigningTest`), tests that need `test/.env` are skipped instead of failing
-  when it cannot be read
+- Tests: signing, debug log and debug timestamp tests (`SigningTest`), tests that need `test/.env` are skipped
+  instead of failing when it cannot be read

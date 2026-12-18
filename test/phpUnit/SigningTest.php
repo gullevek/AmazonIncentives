@@ -206,6 +206,19 @@ final class SigningTest extends TestCase
 			$this->assertStringNotContainsString($value, $log, 'debug log contains the ' . $name);
 		}
 	}
+	#[Test]
+	#[TestDox('Debug log entry of the AWS class has the current time with microseconds')]
+	public function testDebugLogConstructTimestamp(): void
+	{
+		AmazonDebug::setDebug(true, 'timestamp-test');
+		new AWS(new Config('test-key', self::SECRET, 'Partner', 'https://agcod-v2-fe-gamma.amazon.com', 'JPY', false));
+		$entry = AmazonDebug::getLog('timestamp-test')[0] ?? [];
+		$this->assertArrayHasKey(AWS::class . '::__construct', $entry);
+		$logged = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.u', $entry[AWS::class . '::__construct']);
+		$this->assertInstanceOf(\DateTimeImmutable::class, $logged, 'format Y-m-d H:i:s.u');
+		// minutes, not month: within a few seconds of now
+		$this->assertLessThan(5, abs($logged->getTimestamp() - time()));
+	}
 }
 
 // __END__

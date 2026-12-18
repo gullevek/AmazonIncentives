@@ -56,7 +56,7 @@ class AWS
 	public function __construct(Config $config)
 	{
 		$this->config = $config;
-		AmazonDebug::writeLog([__METHOD__ => date('Y-m-d H:m:s.u')]);
+		AmazonDebug::writeLog([__METHOD__ => (new \DateTimeImmutable())->format('Y-m-d H:i:s.u')]);
 	}
 
 	/**
