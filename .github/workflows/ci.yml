@@ -14,9 +14,35 @@ on:
       - master
       - development
 
+permissions:
+  contents: read
+
 jobs:
-  ci-php-tests:
+  # static checks (phpcs, phan, phpstan), composer audit and tests on every supported PHP version,
+  # PHPUnit version picked by composer per PHP version (require-dev),
+  # coverage minimum from composer.json (extra.ci.coverage-minimum)
+  php:
+    name: PHP checks and tests
+    uses: ./.github/workflows/php-static-checks-and-tests.yml
+    with:
+      php-version: '8.2,8.3,8.4,8.5'
+      # not blocking, failures are only warnings
+      php-version-experimental: '8.6'
+      # live AWS sandbox tests run once in the sandbox job below
+      test-arguments: '--exclude-group sandbox'
+      # repository variable DISABLE_PHAN=disable skips phan
+      disable-phan: ${{ vars.DISABLE_PHAN == 'disable' }}
+
+  # live tests against the AWS AGCOD sandbox (gamma), once and only after the checks passed,
+  # skipped if the sandbox secrets are not set (eg pull requests from forks)
+  sandbox:
+    name: AWS sandbox tests
+    needs: php
     runs-on: ubuntu-latest
+    # never run two sandbox jobs at the same time (AWS throttling)
+    concurrency:
+      group: aws-sandbox-${{ github.repository }}
+      cancel-in-progress: false
     steps:
     - name: Checkout code
       uses: actions/checkout@v7
@@ -25,71 +51,39 @@ jobs:
       with:
         php-version: '8.5'
         extensions: mbstring, intl
-        # ini-values: post_max_size=256M, max_execution_time=180
-        tools: composer, phan, phpstan, phpcs, phpunit, cs2pr
-        coverage: xdebug
-    - name: Setup problem matchers for PHP
-      run: echo "::add-matcher::${{ runner.tool_cache }}/php.json"
-    - name: Setup problem matchers for PHPUnit
-      run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
-
-    - name: Get composer cache directory
-      id: composer-cache
-      run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
-
-    - name: Cache dependencies
-      uses: actions/cache@v5
-      with:
-        path: ${{ steps.composer-cache.outputs.dir }}
-        key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.json') }}
-        restore-keys: ${{ runner.os }}-composer-
-
+        tools: composer:2
+        coverage: none
     - name: Install dependencies
-      run: |
-        composer install --prefer-dist
-        composer dump-autoload
-
-    - name: Run composer audit
-      run: composer audit --format=json --no-scripts --no-plugins --no-interaction > composer-audit-output.json
-
-    - name: Run phpcs
-      run: phpcs -q --report=checkstyle --standard=phpcs.xml --ignore=vendor/ ./src | cs2pr
-
-    - name: Run phan
-      if: ${{ vars.DISABLE_PHAN || 'not_set' != 'disable' }}
-      run: phan --analyze-twice --no-progress-bar --config-file=./.phan/config.php
-
-    # Must have "./tmp" directory set in configuration
-    # if we have "./tmp/phpstan" or anything different adjust the path below
-    - name: "Restore result cache"
-      uses: actions/cache/restore@v5
-      with:
-        path: ./tmp
-        key: "result-cache-${{ github.run_id }}"
-        restore-keys: |
-          result-cache-v1-
-    - name: Run PHPStan
-      run: phpstan analyse --no-progress --configuration=phpstan.neon
-    - name: "Save result cache"
-      uses: actions/cache/save@v5
-      if: always()
-      with:
-        path: ./tmp
-        key: "result-cache-${{ github.run_id }}"
-
-    - name: PHPunit Tests Prepare
+      run: composer install --prefer-dist --no-interaction --no-progress
+    - name: Write test/.env from secrets
+      id: sandbox-env
       env:
-        AWS_GIFT_CARD_ENDPOINT: "${{ secrets.AWS_GIFT_CARD_ENDPOINT }}"
-        AWS_GIFT_CARD_KEY: "${{ secrets.AWS_GIFT_CARD_KEY }}"
-        AWS_GIFT_CARD_SECRET: "${{ secrets.AWS_GIFT_CARD_SECRET }}"
-        AWS_GIFT_CARD_PARTNER_ID: "${{ secrets.AWS_GIFT_CARD_PARTNER_ID }}"
-        AWS_GIFT_CARD_CURRENCY: "${{ secrets.AWS_GIFT_CARD_CURRENCY }}"
+        AWS_GIFT_CARD_ENDPOINT: ${{ secrets.AWS_GIFT_CARD_ENDPOINT }}
+        AWS_GIFT_CARD_KEY: ${{ secrets.AWS_GIFT_CARD_KEY }}
+        AWS_GIFT_CARD_SECRET: ${{ secrets.AWS_GIFT_CARD_SECRET }}
+        AWS_GIFT_CARD_PARTNER_ID: ${{ secrets.AWS_GIFT_CARD_PARTNER_ID }}
+        AWS_GIFT_CARD_CURRENCY: ${{ secrets.AWS_GIFT_CARD_CURRENCY }}
       run: |
-        echo "AWS_GIFT_CARD_ENDPOINT=${AWS_GIFT_CARD_ENDPOINT}" > test/.env;
-        echo "AWS_GIFT_CARD_KEY=${AWS_GIFT_CARD_KEY}" >> test/.env;
-        echo "AWS_GIFT_CARD_SECRET=${AWS_GIFT_CARD_SECRET}" >> test/.env;
-        echo "AWS_GIFT_CARD_PARTNER_ID=${AWS_GIFT_CARD_PARTNER_ID}" >> test/.env;
-        echo "AWS_GIFT_CARD_CURRENCY=${AWS_GIFT_CARD_CURRENCY}" >> test/.env;
-        echo "AWS_DEBUG=1" >> test/.env;
-    - name: Test with phpunit
-      run: composer coverage
+        MISSING=()
+        for NAME in AWS_GIFT_CARD_ENDPOINT AWS_GIFT_CARD_KEY AWS_GIFT_CARD_SECRET AWS_GIFT_CARD_PARTNER_ID AWS_GIFT_CARD_CURRENCY; do
+          if [ -z "${!NAME}" ]; then
+            MISSING+=("$NAME")
+          fi
+        done
+        if [ "${#MISSING[@]}" -gt 0 ]; then
+          echo "::notice::AWS sandbox secrets not set (${MISSING[*]}), the sandbox tests are skipped"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        {
+          printf 'AWS_GIFT_CARD_ENDPOINT=%s\n' "$AWS_GIFT_CARD_ENDPOINT"
+          printf 'AWS_GIFT_CARD_KEY=%s\n' "$AWS_GIFT_CARD_KEY"
+          printf 'AWS_GIFT_CARD_SECRET=%s\n' "$AWS_GIFT_CARD_SECRET"
+          printf 'AWS_GIFT_CARD_PARTNER_ID=%s\n' "$AWS_GIFT_CARD_PARTNER_ID"
+          printf 'AWS_GIFT_CARD_CURRENCY=%s\n' "$AWS_GIFT_CARD_CURRENCY"
+          printf 'AWS_DEBUG=1\n'
+        } > test/.env
+        echo "run=true" >> "$GITHUB_OUTPUT"
+    - name: Run sandbox tests
+      if: ${{ steps.sandbox-env.outputs.run == 'true' }}
+      run: composer test-sandbox -- --colors=never --testdox

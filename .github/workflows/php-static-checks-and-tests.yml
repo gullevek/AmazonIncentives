@@ -1,0 +1,943 @@
+# PHP Static Checks and Tests Matrix Workflow for GitHub Actions
+name: PHP Static Checks and Tests Matrix Workflow
+run-name: ${{ github.actor}} runs PHP-MATRIX-CI
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        type: string
+        required: false
+        default: '8.5'
+        description: 'PHP versions to use for the checks and tests, default is 8.5, can be a comma-separated list of versions'
+      php-version-experimental:
+        type: string
+        required: false
+        default: ''
+        description: 'Optional future PHP versions (comma-separated, e.g. "8.6"), run on every operating system; failures are only warnings and do not fail the run (continue-on-error), composer ignores the upper PHP bound of the packages'
+      operating-system:
+        type: string
+        required: false
+        default: 'ubuntu-latest'
+        description: 'Operating systems to run the tests on, default is ubuntu-latest, can be a comma-separated list of operating systems'
+      disable-phan:
+        type: boolean
+        default: false
+        required: false
+        description: 'Set to "true" to skip running phan'
+      # tool versions: major ("2" = newest 2.x), major.minor ("2.3"), exact ("2.3.5") or empty for the latest
+      # default: all tools are installed by setup-php
+      # external-tool-setup: phpstan, phpcs, cs2pr and phan are resolved once in the setup job via the GitHub API
+      # and downloaded once with the token in the setup job (cached for all matrix jobs and operating systems),
+      # only composer and phpunit are installed by setup-php
+      external-tool-setup:
+        type: boolean
+        default: false
+        required: false
+        description: 'Set to "true" to download phpstan, phpcs, cs2pr and phan with the GitHub token (with retries and cache) instead of setup-php, use if setup-php fails to download them (GitHub rate limits)'
+      # fallback-external-tools: setup-php installs all tools, only the ones it could not install
+      # (phpstan, phpcs, cs2pr, phan) are downloaded afterwards like with external-tool-setup
+      fallback-external-tools:
+        type: boolean
+        default: true
+        required: false
+        description: 'Set to "true" to download phpstan, phpcs, cs2pr and phan with the GitHub token if setup-php could not install them (not used with external-tool-setup)'
+      composer-version:
+        type: string
+        required: false
+        default: '2'
+        description: 'Composer version (major "2", or "stable", "preview", "snapshot", exact version), empty for the latest'
+      phpstan-version:
+        type: string
+        required: false
+        default: '2'
+        description: 'PHPStan version, e.g. "2" (latest 2.x), "2.3" or "2.3.5", empty for the latest'
+      phpcs-version:
+        type: string
+        required: false
+        default: '4'
+        description: 'PHP_CodeSniffer version, e.g. "4" (latest 4.x), empty for the latest'
+      cs2pr-version:
+        type: string
+        required: false
+        default: '1'
+        description: 'cs2pr version, e.g. "1" (latest 1.x), empty for the latest'
+      phan-version:
+        type: string
+        required: false
+        default: '6'
+        description: 'Phan version, e.g. "6" (latest 6.x), empty for the latest'
+      phpunit-version:
+        type: string
+        required: false
+        default: ''
+        description: 'REMOVED: the test tool comes from composer.json (phpunit/phpunit in require-dev, version picked by composer per PHP version), if set the workflow fails'
+      phpunit-arguments:
+        type: string
+        required: false
+        default: ''
+        description: 'REMOVED: renamed to test-arguments, if set the workflow fails'
+      test-arguments:
+        type: string
+        required: false
+        default: ''
+        description: 'Extra arguments for the test tool (phpunit), e.g. "--exclude-group sandbox" (split at spaces)'
+      coverage-minimum:
+        type: string
+        required: false
+        default: ''
+        description: 'Optional minimum line coverage in percent (e.g. "100" or "85.5"), the job fails if the line coverage is lower; overrides extra.ci.coverage-minimum in composer.json; empty: the composer.json value, if not set there no check'
+      composer-directory:
+        type: string
+        required: false
+        default: './'
+        description: 'Directory where composer.json is located, relative to the repository root'
+      source-directory:
+        type: string
+        required: false
+        default: './src'
+        description: 'Directory where the PHP source code is located, relative to the repository root'
+    secrets:
+      package-registry:
+        required: false
+        description: 'Package registry login infos: user|token|url[^user|token|url[^...]]'
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      php-version: ${{ steps.set-matrix.outputs.php-version }}
+      operating-system: ${{ steps.set-matrix.outputs.operating-system }}
+      php-tools: ${{ steps.php-tools.outputs.php-tools }}
+      php-tools-key: ${{ steps.php-tools.outputs.php-tools-key }}
+      test-tool: ${{ steps.composer-json.outputs.test-tool }}
+      coverage-minimum: ${{ steps.composer-json.outputs.coverage-minimum }}
+      coverage-minimum-source: ${{ steps.composer-json.outputs.coverage-minimum-source }}
+    steps:
+    # composer.json (test tool, extra.ci settings) and the test tool configuration files
+    - name: Checkout code
+      uses: actions/checkout@v7
+    # test tool from composer.json (require-dev or require), no test tool: the test step is skipped,
+    # but a configuration file of a test tool without the tool in composer.json is an error;
+    # extra.ci in composer.json holds project settings (coverage-minimum)
+    - name: Check composer.json
+      id: composer-json
+      env:
+        COMPOSER_DIRECTORY: ${{ inputs.composer-directory }}
+        IN_PHPUNIT_VERSION: ${{ inputs.phpunit-version }}
+        IN_PHPUNIT_ARGUMENTS: ${{ inputs.phpunit-arguments }}
+        IN_COVERAGE_MINIMUM: ${{ inputs.coverage-minimum }}
+      run: |
+        ERRORS=0
+        err() { echo "::error::$1"; ERRORS=$((ERRORS + 1)); }
+        # --- removed inputs
+        if [ -n "$IN_PHPUNIT_VERSION" ]; then
+          err "The phpunit-version input is not supported anymore: PHPUnit must be in require-dev of composer.json (composer picks the version per PHP version), remove phpunit-version"
+        fi
+        if [ -n "$IN_PHPUNIT_ARGUMENTS" ]; then
+          err "The phpunit-arguments input was renamed to test-arguments, rename it in the calling workflow"
+        fi
+        DIR="${COMPOSER_DIRECTORY%/}"
+        FILE="${DIR:-.}/composer.json"
+        if [ ! -f "$FILE" ] || ! jq empty "$FILE" 2> /dev/null; then
+          err "composer.json not found or not valid JSON in '$COMPOSER_DIRECTORY'"
+          exit 1
+        fi
+        has_package() { jq -e --arg p "$1" '(."require-dev" // {} | has($p)) or (.require // {} | has($p))' "$FILE" > /dev/null; }
+        # --- test tool: first one found (more tools can be added here, e.g. pest)
+        TEST_TOOL=none
+        if has_package phpunit/phpunit; then
+          TEST_TOOL=phpunit
+          echo "✅ Test tool: phpunit ($(jq -r '."require-dev"["phpunit/phpunit"] // .require["phpunit/phpunit"]' "$FILE")), vendor/bin/phpunit is used"
+        fi
+        if [ "$TEST_TOOL" = "none" ]; then
+          # configuration of a test tool without the tool: tests exist but would not run
+          # repository root and the composer directory (once if they are the same)
+          DIRS=(.)
+          if [ -n "$DIR" ] && [ "$DIR" != "." ]; then
+            DIRS+=("$DIR")
+          fi
+          FOUND=()
+          for C in phpunit.xml phpunit.xml.dist phpunit.dist.xml; do
+            for D in "${DIRS[@]}"; do
+              if [ -f "$D/$C" ]; then
+                FOUND+=("${D#./}/$C")
+              fi
+            done
+          done
+          if [ "${#FOUND[@]}" -gt 0 ]; then
+            err "$(printf '%s ' "${FOUND[@]}" | sed 's/ $//') found, but phpunit/phpunit is not in composer.json: add it to require-dev (composer require --dev phpunit/phpunit)"
+          else
+            echo "::notice::No test tool in composer.json (phpunit/phpunit), the tests are skipped"
+          fi
+        fi
+        echo "test-tool=$TEST_TOOL" >> "$GITHUB_OUTPUT"
+        # --- coverage minimum: input, else extra.ci.coverage-minimum in composer.json
+        COVERAGE_MINIMUM="$IN_COVERAGE_MINIMUM"
+        SOURCE="input"
+        if [ -z "$COVERAGE_MINIMUM" ]; then
+          COVERAGE_MINIMUM=$(jq -r '.extra.ci["coverage-minimum"] // empty | tostring' "$FILE")
+          SOURCE="composer.json (extra.ci.coverage-minimum)"
+        fi
+        if [ -n "$COVERAGE_MINIMUM" ]; then
+          if ! [[ "$COVERAGE_MINIMUM" =~ ^[0-9]+(\.[0-9]+)?$ ]] || awk -v m="$COVERAGE_MINIMUM" 'BEGIN { exit !(m + 0 > 100) }'; then
+            err "coverage-minimum '$COVERAGE_MINIMUM' from $SOURCE must be a number from 0 to 100 (percent)"
+          elif [ "$TEST_TOOL" = "none" ]; then
+            echo "::warning::coverage-minimum $COVERAGE_MINIMUM% from $SOURCE is set, but there is no test tool, it is not checked"
+          else
+            echo "Coverage minimum: $COVERAGE_MINIMUM% (from $SOURCE)"
+          fi
+          echo "coverage-minimum=$COVERAGE_MINIMUM" >> "$GITHUB_OUTPUT"
+          echo "coverage-minimum-source=$SOURCE" >> "$GITHUB_OUTPUT"
+        fi
+        exit $(( ERRORS > 0 ))
+    - name: Set matrix values
+      id: set-matrix
+      env:
+        IN_PHP_VERSION: ${{ inputs.php-version }}
+        IN_PHP_VERSION_EXPERIMENTAL: ${{ inputs.php-version-experimental }}
+        IN_OPERATING_SYSTEM: ${{ inputs.operating-system }}
+      run: |
+        set -euo pipefail
+        # comma separated list to JSON array, trimmed, empty entries removed
+        to_json() { printf '%s' "$1" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | { grep -v '^$' || true; } | jq -R . | jq -cs .; }
+        PHP_VERSION=$(to_json "$IN_PHP_VERSION")
+        OPERATING_SYSTEM=$(to_json "$IN_OPERATING_SYSTEM")
+        EXPERIMENTAL=$(to_json "$IN_PHP_VERSION_EXPERIMENTAL")
+        # a version in php-version and php-version-experimental runs once, as normal (blocking) job
+        DUPLICATE=$(jq -nc --argjson p "$PHP_VERSION" --argjson e "$EXPERIMENTAL" '$e - ($e - $p)')
+        if [ "$DUPLICATE" != "[]" ]; then
+          echo "::notice::PHP $(jq -r 'join(", ")' <<< "$DUPLICATE") in php-version and php-version-experimental, run as normal (blocking) job"
+        fi
+        EXPERIMENTAL=$(jq -nc --argjson p "$PHP_VERSION" --argjson e "$EXPERIMENTAL" '$e - $p')
+        # explicit list of combinations: every OS x PHP (the test tool version is picked by composer),
+        # experimental jobs get "experimental": true (only there, so the job names of the normal jobs do not change)
+        MATRIX=$(jq -nc --argjson os "$OPERATING_SYSTEM" --argjson php "$PHP_VERSION" --argjson exp "$EXPERIMENTAL" '
+          [ $os[] as $o | $php[] as $p | {"operating-system": $o, "php-version": $p} ]
+          + [ $os[] as $o | $exp[] as $p | {"operating-system": $o, "php-version": $p, "experimental": true} ]')
+        if [ "$(jq length <<< "$MATRIX")" -eq 0 ]; then
+          echo "::error::No matrix combinations, php-version or operating-system is empty"
+          exit 1
+        fi
+        {
+          echo "php-version=$PHP_VERSION"
+          echo "operating-system=$OPERATING_SYSTEM"
+          echo "matrix=$MATRIX"
+        } >> "$GITHUB_OUTPUT"
+        echo "Matrix: $MATRIX"
+        if [ "$EXPERIMENTAL" != "[]" ]; then
+          echo "::notice::Experimental PHP versions (not blocking): $(jq -r 'join(", ")' <<< "$EXPERIMENTAL")"
+        fi
+    # exact versions of the tools hosted as GitHub release files, resolved once for all matrix jobs
+    # through the GitHub API (with token); only releases that contain the tool file are used
+    - name: Resolve PHP tool versions
+      id: php-tools
+      if: ${{ inputs.external-tool-setup || inputs.fallback-external-tools }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DISABLE_PHAN: ${{ inputs.disable-phan }}
+        V_PHPSTAN: ${{ inputs.phpstan-version }}
+        V_PHPCS: ${{ inputs.phpcs-version }}
+        V_CS2PR: ${{ inputs.cs2pr-version }}
+        V_PHAN: ${{ inputs.phan-version }}
+      run: |
+        set -euo pipefail
+        TOOLS='[]'
+        KEY=()
+        # $1 tool, $2 repository, $3 release file, $4 version (major, major.minor, exact, empty = latest), $5 optional
+        resolve() {
+          local tool="$1" repo="$2" asset="$3" version="$4" optional="$5" releases="" tag="" attempt
+          # "2", "v2", "^2", "2.x", "2.*" -> "2"
+          version="$(printf '%s' "$version" | sed -E 's/^[[:space:]]*[v^~]?//; s/[[:space:]]*$//; s/\.[x*]$//')"
+          if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::Invalid version for $tool: '$4' (use major, major.minor or exact version)"
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if releases="$(gh api --paginate "repos/$repo/releases?per_page=100" | jq -s 'add')"; then
+              break
+            fi
+            releases=""
+            echo "::warning::Could not read the releases of $repo (attempt $attempt of 3)"
+            sleep $((attempt * 10))
+          done
+          if [ -n "$releases" ]; then
+            tag="$(jq -r --arg asset "$asset" --arg want "$version" '
+              [ .[]
+                | select((.draft or .prerelease) | not)
+                | select(any(.assets[]; .name == $asset))
+                | {tag: .tag_name, v: (.tag_name | ltrimstr("v"))}
+                | select(.v | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                | select($want == "" or .v == $want or (.v | startswith($want + "."))) ]
+              | sort_by(.v | split(".") | map(tonumber)) | last | .tag // empty' <<< "$releases")"
+          fi
+          if [ -z "$tag" ]; then
+            local msg="$tool: no release ${version:+for version $version }with $asset found in $repo"
+            if [ "$optional" = "true" ]; then
+              echo "::warning::$msg, it is optional and will be skipped"
+              return
+            fi
+            echo "::error::$msg"
+            exit 1
+          fi
+          echo "✅ $tool ${version:-latest} -> $tag"
+          TOOLS="$(jq -c --arg tool "$tool" --arg repo "$repo" --arg asset "$asset" --arg tag "$tag" --argjson optional "$optional" \
+            '. + [{tool: $tool, repo: $repo, asset: $asset, tag: $tag, optional: $optional}]' <<< "$TOOLS")"
+          KEY+=("$tool-$tag")
+        }
+        resolve phpstan phpstan/phpstan phpstan.phar "$V_PHPSTAN" false
+        resolve phpcs PHPCSStandards/PHP_CodeSniffer phpcs.phar "$V_PHPCS" false
+        resolve cs2pr staabm/annotate-pull-request-from-checkstyle cs2pr "$V_CS2PR" false
+        if [ "$DISABLE_PHAN" != "true" ]; then
+          resolve phan phan/phan phan.phar "$V_PHAN" true
+        fi
+        echo "php-tools=$TOOLS" >> "$GITHUB_OUTPUT"
+        echo "php-tools-key=$(IFS=_; echo "${KEY[*]}")" >> "$GITHUB_OUTPUT"
+    # the tools are downloaded and cached once here, not in every matrix job: parallel matrix jobs
+    # would all download them and try to save the same cache key (only the first one can save);
+    # the files are PHP phars (the same on every OS), so the cache is shared across operating systems
+    - name: Restore PHP tools cache
+      id: php-tools-cache
+      if: ${{ steps.php-tools.outputs.php-tools-key != '' }}
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.php-tools
+        key: php-tools-${{ steps.php-tools.outputs.php-tools-key }}
+        enableCrossOsArchive: true
+    - name: Download PHP tools
+      id: php-tools-download
+      if: ${{ steps.php-tools.outputs.php-tools-key != '' && steps.php-tools-cache.outputs.cache-hit != 'true' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PHP_TOOLS: ${{ steps.php-tools.outputs.php-tools }}
+      run: |
+        TOOLS_DIR="$HOME/.php-tools"
+        mkdir -p "$TOOLS_DIR"
+        COMPLETE=true
+        while IFS= read -r T; do
+          TOOL="$(jq -r .tool <<< "$T")"; REPO="$(jq -r .repo <<< "$T")"; ASSET="$(jq -r .asset <<< "$T")"
+          TAG="$(jq -r .tag <<< "$T")"
+          TARGET="$TOOLS_DIR/$TOOL"
+          OK=0
+          for ATTEMPT in 1 2 3; do
+            if gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --output "$TARGET" --clobber; then
+              OK=1
+              break
+            fi
+            echo "::warning::Download of $TOOL $TAG failed (attempt $ATTEMPT of 3)"
+            sleep $((ATTEMPT * 10))
+          done
+          if [ "$OK" -eq 1 ]; then
+            chmod +x "$TARGET"
+            echo "✅ $TOOL $TAG downloaded"
+          else
+            # not an error here: the matrix jobs try again and report missing tools
+            rm -f "$TARGET"
+            COMPLETE=false
+            echo "::warning::$TOOL $TAG could not be downloaded, the matrix jobs will try again"
+          fi
+        done < <(jq -c '.[]' <<< "$PHP_TOOLS")
+        echo "complete=$COMPLETE" >> "$GITHUB_OUTPUT"
+    - name: Save PHP tools cache
+      if: ${{ steps.php-tools-download.outputs.complete == 'true' }}
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.php-tools
+        key: php-tools-${{ steps.php-tools.outputs.php-tools-key }}
+        enableCrossOsArchive: true
+
+  php-check-and-test-matrix:
+    needs: setup
+    runs-on: ${{ matrix.operating-system }}
+    strategy:
+      # run all combinations, so the report shows every failing one
+      # (default true: one failing combination cancels all others)
+      fail-fast: false
+      matrix:
+        # explicit combinations from the setup job: operating-system, php-version
+        # and "experimental": true for php-version-experimental (only set there, so the job names
+        # and required status checks of the normal jobs do not change)
+        include: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    # experimental PHP versions: a failure is shown, but does not fail the run
+    continue-on-error: ${{ matrix.experimental == true }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+    # tools for setup-php: all tools, or only composer with external-tool-setup
+    # (the test tool comes from composer.json)
+    - name: Prepare PHP tools
+      id: setup-php-tools
+      env:
+        EXTERNAL_TOOL_SETUP: ${{ inputs.external-tool-setup }}
+        DISABLE_PHAN: ${{ inputs.disable-phan }}
+        V_COMPOSER: ${{ inputs.composer-version }}
+        V_PHAN: ${{ inputs.phan-version }}
+        V_PHPSTAN: ${{ inputs.phpstan-version }}
+        V_PHPCS: ${{ inputs.phpcs-version }}
+        V_CS2PR: ${{ inputs.cs2pr-version }}
+      run: |
+        TOOLS=()
+        # $1 tool, $2 version, $3 "release" for GitHub release tools (major, major.minor or exact only)
+        add_tool() {
+          local tool="$1" version
+          version="$(printf '%s' "$2" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ "$3" = "release" ]; then
+            # "v2", "^2", "2.x", "2.*" -> "2", setup-php would use them as an exact version
+            version="$(printf '%s' "$version" | sed -E 's/^[v^~]//; s/\.[x*]$//')"
+            if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+              echo "::error::Invalid version for $tool: '$2' (use major, major.minor or exact version)"
+              exit 1
+            fi
+          elif [ -n "$version" ] && ! [[ "$version" =~ ^[0-9A-Za-z.^~*-]+$ ]]; then
+            echo "::error::Invalid version for $tool: '$2'"
+            exit 1
+          fi
+          TOOLS+=("$tool${version:+:$version}")
+        }
+        add_tool composer "$V_COMPOSER"
+        if [ "$EXTERNAL_TOOL_SETUP" != "true" ]; then
+          if [ "$DISABLE_PHAN" != "true" ]; then
+            add_tool phan "$V_PHAN" release
+          fi
+          add_tool phpstan "$V_PHPSTAN" release
+          add_tool phpcs "$V_PHPCS" release
+        fi
+        if [ "$EXTERNAL_TOOL_SETUP" != "true" ]; then
+          add_tool cs2pr "$V_CS2PR" release
+        fi
+        TOOL_LIST="$(IFS=,; echo "${TOOLS[*]}")"
+        echo "setup-php tools: $TOOL_LIST"
+        echo "tools=$TOOL_LIST" >> "$GITHUB_OUTPUT"
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        php-version: ${{ matrix.php-version }}
+        extensions: mbstring, intl, sqlite, pdo_sqlite
+        # ini-values: post_max_size=256M, max_execution_time=180
+        tools: ${{ steps.setup-php-tools.outputs.tools }}
+        # coverage: pcov
+        coverage: xdebug
+    # fallback-external-tools: which of the GitHub release tools setup-php could not install
+    - name: Check setup-php tools
+      id: setup-php-check
+      if: ${{ !inputs.external-tool-setup && inputs.fallback-external-tools }}
+      env:
+        RELEASE_TOOLS: phpstan phpcs cs2pr ${{ inputs.disable-phan == false && 'phan' || '' }}
+      run: |
+        MISSING=()
+        for tool in $RELEASE_TOOLS; do
+          tool_path="$(command -v "$tool" 2> /dev/null || true)"
+          if [[ "$tool_path" == */setup-php/tools/* ]]; then
+            echo "✅ $tool installed by setup-php"
+          else
+            echo "::warning::$tool could not be installed by setup-php, using the fallback download"
+            MISSING+=("$tool")
+          fi
+        done
+        echo "missing=${MISSING[*]}" >> "$GITHUB_OUTPUT"
+    # external-tool-setup (all) or fallback-external-tools (only missing): phpstan, phpcs, cs2pr, phan are
+    # GitHub release files, setup-php downloads them without token and fails when GitHub limits the runner,
+    # so they are taken from the cache filled by the setup job (versions from the setup job),
+    # only tools missing there are downloaded here with the token (not saved, the setup job saves the cache)
+    - name: Restore PHP tools cache
+      id: php-tools-cache
+      if: ${{ inputs.external-tool-setup || steps.setup-php-check.outputs.missing != '' }}
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.php-tools
+        key: php-tools-${{ needs.setup.outputs.php-tools-key }}
+        enableCrossOsArchive: true
+    - name: Install PHP tools
+      id: php-tools-install
+      if: ${{ inputs.external-tool-setup || steps.setup-php-check.outputs.missing != '' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PHP_TOOLS: ${{ needs.setup.outputs.php-tools }}
+        # fallback: only the tools setup-php could not install, empty: all
+        ONLY_TOOLS: ${{ steps.setup-php-check.outputs.missing }}
+      run: |
+        TOOLS_DIR="$HOME/.php-tools"
+        mkdir -p "$TOOLS_DIR"
+        echo "$TOOLS_DIR" >> "$GITHUB_PATH"
+        COMPLETE=true
+        FAILED=0
+        while IFS= read -r T; do
+          TOOL="$(jq -r .tool <<< "$T")"; REPO="$(jq -r .repo <<< "$T")"; ASSET="$(jq -r .asset <<< "$T")"
+          TAG="$(jq -r .tag <<< "$T")"; OPTIONAL="$(jq -r .optional <<< "$T")"
+          if [ -n "$ONLY_TOOLS" ] && [[ " $ONLY_TOOLS " != *" $TOOL "* ]]; then
+            continue
+          fi
+          TARGET="$TOOLS_DIR/$TOOL"
+          if [ -s "$TARGET" ]; then
+            echo "✅ $TOOL $TAG from cache"
+            continue
+          fi
+          OK=0
+          for ATTEMPT in 1 2 3; do
+            if gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --output "$TARGET" --clobber; then
+              OK=1
+              break
+            fi
+            echo "::warning::Download of $TOOL $TAG failed (attempt $ATTEMPT of 3)"
+            sleep $((ATTEMPT * 10))
+          done
+          if [ "$OK" -eq 1 ]; then
+            chmod +x "$TARGET"
+            echo "✅ $TOOL $TAG downloaded"
+            continue
+          fi
+          rm -f "$TARGET"
+          COMPLETE=false
+          if [ "$OPTIONAL" = "true" ]; then
+            echo "::warning::$TOOL $TAG could not be downloaded, it is optional and will be skipped"
+          else
+            echo "::error::$TOOL $TAG could not be downloaded from $REPO"
+            FAILED=1
+          fi
+        done < <(jq -c '.[]' <<< "$PHP_TOOLS")
+        echo "complete=$COMPLETE" >> "$GITHUB_OUTPUT"
+        exit "$FAILED"
+    # required tools missing: fail, optional tools (phan) missing: warning, the phan step is skipped
+    - name: Check Tools setup
+      id: check-tools
+      env:
+        # the test tool comes from composer.json (vendor/bin), checked in the test step
+        REQUIRED_TOOLS: composer phpstan phpcs cs2pr
+        OPTIONAL_TOOLS: ${{ inputs.disable-phan == false && 'phan' || '' }}
+      run: |
+        TOOLS_DIR="$HOME/.php-tools"
+        FAILED=0
+        # installed by setup-php or by "Install PHP tools" (not a runner image version)
+        tool_ok() {
+          local tool_path
+          tool_path="$(command -v "$1" 2> /dev/null)" || return 1
+          [[ "$tool_path" == */setup-php/tools/* || "$tool_path" == "$TOOLS_DIR"/* ]]
+        }
+        check_tool() {
+          local tool="$1" required="$2"
+          if tool_ok "$tool"; then
+            echo "✅ $tool loaded successfully: $("$tool" --version 2>&1 | head -n 1) ($(command -v "$tool"))"
+            echo "${tool}=ok" >> "$GITHUB_OUTPUT"
+          elif [ "$required" = "1" ]; then
+            echo "::error::$tool failed to load ($(command -v "$tool" 2> /dev/null || echo "not found"))"
+            FAILED=1
+          else
+            echo "::warning::$tool is not installed, but it is optional. Skipping..."
+            echo "${tool}=skip" >> "$GITHUB_OUTPUT"
+          fi
+        }
+        for tool in $REQUIRED_TOOLS; do check_tool "$tool" 1; done
+        for tool in $OPTIONAL_TOOLS; do check_tool "$tool" 0; done
+        exit "$FAILED"
+    - name: Check source folder and composer.json setup
+      run: |
+        if [ ! -d "${{ inputs.source-directory }}" ]; then
+          echo "❌ Error: Source directory '${{ inputs.source-directory }}' does not exist!"
+          exit 1
+        fi
+        if [ ! -f "${{ inputs.composer-directory }}/composer.json" ]; then
+          echo "❌ Error: composer.json not found in '${{ inputs.composer-directory }}'!"
+          exit 1
+        fi
+    - name: Setup problem matchers for PHP
+      run: echo "::add-matcher::${{ runner.tool_cache }}/php.json"
+    - name: Setup problem matchers for PHPUnit
+      if: ${{ needs.setup.outputs.test-tool == 'phpunit' }}
+      run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
+
+    - name: Get composer cache directory
+      id: composer-cache
+      run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+      working-directory: ${{ inputs.composer-directory }}
+
+    # one cache per matrix combination: jobs running in parallel must not save under the same key
+    # (only the first one can save, the others fail with "Unable to reserve cache"),
+    # older caches of the same combination, then of any combination, are used as a start
+    - name: Cache dependencies
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: ${{ runner.os }}-php${{ matrix.php-version }}-composer-${{ hashFiles('**/composer.json', '**/composer.lock', '!**/vendor/**') }}
+        restore-keys: |
+          ${{ runner.os }}-php${{ matrix.php-version }}-composer-
+          ${{ runner.os }}-php${{ matrix.php-version }}-
+          ${{ runner.os }}-
+
+    - name: Authenticate to private package repository
+      id: auth-private-repo
+      env:
+        PACKAGE_REGISTRY: ${{ secrets.package-registry }}
+      run: |
+        # registry logins from the package-registry secret (user|token|url^user|token|url^...)
+        if [ -n "$PACKAGE_REGISTRY" ]; then
+          REGISTRY_JSON=$(echo "$PACKAGE_REGISTRY" | tr '^' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | jq -R 'split("|") | {user: .[0], token: .[1], url: .[2]}' | jq -cs .)
+        else
+          REGISTRY_JSON="[]"
+        fi
+        for entry in $(echo "$REGISTRY_JSON" | jq -c '.[]'); do
+          user=$(echo "$entry" | jq -r '.user')
+          token=$(echo "$entry" | jq -r '.token')
+          url=$(echo "$entry" | jq -r '.url')
+          # if user, token or url is empty, skip this entry
+          if [ -z "$user" ] || [ -z "$token" ] || [ -z "$url" ]; then
+            echo "❌ Error: Invalid registry entry. It should be in the format 'user|token|url'." && exit 1;
+            continue
+          fi
+          echo "Authenticating to private package repository: $url with user: $user"
+          composer config http-basic."$url" "$user" "$token"
+        done
+      working-directory: ${{ inputs.composer-directory }}
+
+    # composer.lock is used if it fits this PHP version, else the dependencies are resolved for it
+    # (e.g. a lock made on PHP 8.4 can not be installed on PHP 8.2, composer install exits with 2);
+    # this also picks the test tool version (e.g. PHPUnit) from require-dev that supports this PHP version
+    - name: Install dependencies
+      id: composer-install
+      env:
+        EXPERIMENTAL: ${{ matrix.experimental == true }}
+      run: |
+        # no -e (GitHub default): a failed composer install is handled below
+        set +e -uo pipefail
+        PHP_FULL=$(php -r 'echo PHP_VERSION;')
+        ARGS=(--prefer-dist --no-interaction --no-progress)
+        if [ "$EXPERIMENTAL" = "true" ]; then
+          # future PHP version: most packages do not allow it yet (upper bound of their php requirement)
+          echo "Experimental PHP version: ignoring the upper PHP bound of the packages"
+          ARGS+=(--ignore-platform-req=php+)
+        fi
+        # pinned platform PHP version (config.platform.php, also stored in the lock as platform-overrides):
+        # composer checks the lock against the pinned version, not the real one, so a lock pinned to another
+        # PHP version installs without error and only fails at runtime; then resolve for the real version
+        # (the pin is set to the real version, only in this checkout)
+        minor() { cut -d. -f1,2 <<< "$1"; }
+        PINNED=$(composer config platform.php 2> /dev/null || true)
+        if [ -z "$PINNED" ] && [ -f composer.lock ]; then
+          PINNED=$(jq -r '."platform-overrides".php // empty' composer.lock 2> /dev/null || true)
+        fi
+        FORCE_UPDATE=false
+        if [ -n "$PINNED" ] && [ "$(minor "$PINNED")" != "$(minor "$PHP_FULL")" ]; then
+          echo "::notice::Platform PHP is pinned to $PINNED (config.platform.php), this job runs PHP $PHP_FULL: dependencies are resolved for $PHP_FULL"
+          composer config platform.php "$PHP_FULL"
+          FORCE_UPDATE=true
+        fi
+        if [ ! -f composer.lock ]; then
+          echo "No composer.lock, resolving the dependencies for PHP $PHP_FULL"
+          MODE="resolved (no composer.lock)"
+          composer install "${ARGS[@]}"
+          RC=$?
+        elif [ "$FORCE_UPDATE" = "true" ]; then
+          MODE="resolved for PHP $PHP_FULL (composer.lock pinned to PHP $PINNED)"
+          composer update "${ARGS[@]}"
+          RC=$?
+        else
+          composer install "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/composer-install.log"
+          RC=${PIPESTATUS[0]}
+          MODE="composer.lock"
+          # 2: the lock file has no installable set for this PHP version (nothing was installed)
+          if [ "$RC" -eq 2 ]; then
+            echo "::notice::composer.lock does not fit PHP $PHP_FULL, resolving the dependencies for this PHP version (composer update)"
+            MODE="resolved for PHP $PHP_FULL (composer.lock not compatible)"
+            composer update "${ARGS[@]}"
+            RC=$?
+          fi
+        fi
+        echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+        exit "$RC"
+      working-directory: ${{ inputs.composer-directory }}
+
+    - name: Run composer audit
+      id: run-composer-audit
+      run: composer audit --format=json --no-dev --no-scripts --no-plugins --no-interaction > composer-audit-output.json
+      # some post action with the composer output format file
+      working-directory: ${{ inputs.composer-directory }}
+
+    - name: Run phpcs
+      id: run-phpcs
+      if: ${{ steps.check-tools.outputs.phpcs == 'ok' }}
+      run: phpcs -q --report=checkstyle --standard=phpcs.xml --ignore=vendor/ ${{ inputs.source-directory }}  | cs2pr
+
+    - name: Run phan
+      id: run-phan
+      if: ${{ ! inputs.disable-phan && steps.check-tools.outputs.phan == 'ok' }}
+      run: phan --analyze-twice --no-progress-bar --config-file=./.phan/config.php
+
+    # PHPStan result cache: must have "./tmp" set as tmpDir in phpstan.neon
+    # (if it is "./tmp/phpstan" or anything different adjust the path below)
+    # one cache per matrix combination (the results depend on the PHP version), saved with a new key
+    # per run and attempt (cache keys can not be overwritten), restored from the latest of the combination
+    - name: Restore PHPStan result cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ./tmp
+        key: phpstan-result-cache-${{ runner.os }}-php${{ matrix.php-version }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          phpstan-result-cache-${{ runner.os }}-php${{ matrix.php-version }}-
+    - name: Run PHPStan
+      id: run-phpstan
+      run: phpstan analyse --no-progress --configuration=phpstan.neon
+    - name: Save PHPStan result cache
+      uses: actions/cache/save@v6
+      # also after errors (the cache is still valid), not if PHPStan did not run
+      if: ${{ always() && (steps.run-phpstan.outcome == 'success' || steps.run-phpstan.outcome == 'failure') }}
+      with:
+        path: ./tmp
+        key: phpstan-result-cache-${{ runner.os }}-php${{ matrix.php-version }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    # test tool from composer.json (setup job), skipped if there is none
+    - name: Test with phpunit
+      id: run-phpunit
+      if: ${{ needs.setup.outputs.test-tool == 'phpunit' }}
+      env:
+        COMPOSER_DIRECTORY: ${{ inputs.composer-directory }}
+        TEST_ARGUMENTS: ${{ inputs.test-arguments }}
+      run: |
+        # version picked by composer for this PHP version
+        DIR="${COMPOSER_DIRECTORY%/}"
+        PHPUNIT="${DIR:-.}/vendor/bin/phpunit"
+        if [ ! -x "$PHPUNIT" ]; then
+          echo "::error::$PHPUNIT not found, composer install did not install phpunit/phpunit"
+          exit 1
+        fi
+        VERSION_OUTPUT=$("$PHPUNIT" --version)
+        VERSION_LINE=$(grep -oE 'PHPUnit [0-9]+(\.[0-9]+)*' <<< "$VERSION_OUTPUT" | head -n 1)
+        PHPUNIT_MAJOR=$(grep -oE '[0-9]+' <<< "$VERSION_LINE" | head -n 1)
+        echo "Using $VERSION_LINE ($PHPUNIT)"
+        echo "version=$VERSION_LINE" >> "$GITHUB_OUTPUT"
+        # extra arguments, split at spaces
+        read -r -a EXTRA_ARGS <<< "$TEST_ARGUMENTS"
+        # PHPUnit before 12 has no openclover report
+        if [ "${PHPUNIT_MAJOR:-0}" -lt 12 ]; then
+          "$PHPUNIT" --colors=never \
+            --no-coverage \
+            --coverage-text=phpunit-coverage.txt \
+            --coverage-clover=phpunit-openclover.xml \
+            --log-junit=phpunit-junit.log \
+            "${EXTRA_ARGS[@]}"
+        else
+          "$PHPUNIT" --colors=never \
+            --no-coverage \
+            --coverage-text=phpunit-coverage.txt \
+            --only-summary-for-coverage-text \
+            --coverage-openclover=phpunit-openclover.xml \
+            --log-junit=phpunit-junit.log \
+            --log-otr=phpunit-otr.log \
+            "${EXTRA_ARGS[@]}"
+        fi
+
+    # coverage-minimum: line coverage from the text report of the phpunit step
+    - name: Check code coverage minimum
+      id: coverage-minimum
+      # value checked in the setup job (input, else extra.ci.coverage-minimum in composer.json)
+      if: ${{ always() && needs.setup.outputs.coverage-minimum != '' && (steps.run-phpunit.outcome == 'success' || steps.run-phpunit.outcome == 'failure') }}
+      env:
+        COVERAGE_MINIMUM: ${{ needs.setup.outputs.coverage-minimum }}
+      run: |
+        if [ ! -f phpunit-coverage.txt ]; then
+          echo "::error::No coverage report (phpunit-coverage.txt), coverage-minimum can not be checked"
+          exit 1
+        fi
+        LINES_ROW=$(grep -E '^[[:space:]]*Lines:' phpunit-coverage.txt | head -n 1 || true)
+        LINES=$(grep -oE '[0-9]+(\.[0-9]+)?%' <<< "$LINES_ROW" | head -n 1 || true)
+        LINES="${LINES%\%}"
+        if [ -z "$LINES" ]; then
+          echo "::error::No line coverage found in phpunit-coverage.txt"
+          exit 1
+        fi
+        echo "coverage=$LINES" >> "$GITHUB_OUTPUT"
+        if awk -v c="$LINES" -v m="$COVERAGE_MINIMUM" 'BEGIN { exit !(c + 0 < m + 0) }'; then
+          echo "::error::Line coverage $LINES% is below the minimum $COVERAGE_MINIMUM%"
+          exit 1
+        fi
+        echo "✅ Line coverage $LINES% (minimum $COVERAGE_MINIMUM%)"
+
+    - name: Code Coverage Summary Report
+      if: ${{ hashFiles('phpunit-openclover.xml') != '' }}
+      uses: saschanowak/CloverCodeCoverageSummary@1.1.1
+      with:
+        filename: phpunit-openclover.xml
+
+    - name: Summary
+      if: always()
+      env:
+        COMPOSER_AUDIT_RESULT: ${{ steps.run-composer-audit.outcome }}
+        COMPOSER_AUDIT_FILE: ${{ inputs.composer-directory }}/composer-audit-output.json
+        PHPCS_RESULT: ${{ steps.run-phpcs.outcome }}
+        PHAN_RESULT: ${{ steps.run-phan.outcome }}
+        PHPSTAN_RESULT: ${{ steps.run-phpstan.outcome }}
+        PHPUNIT_RESULT: ${{ steps.run-phpunit.outcome }}
+        COVERAGE_RESULT: ${{ steps.coverage-minimum.outcome }}
+        COVERAGE_VALUE: ${{ steps.coverage-minimum.outputs.coverage }}
+        COVERAGE_MINIMUM: ${{ needs.setup.outputs.coverage-minimum }}
+        COVERAGE_SOURCE: ${{ needs.setup.outputs.coverage-minimum-source }}
+        INSTALL_MODE: ${{ steps.composer-install.outputs.mode }}
+        TEST_TOOL: ${{ needs.setup.outputs.test-tool }}
+        TEST_TOOL_VERSION: ${{ steps.run-phpunit.outputs.version }}
+        EXPERIMENTAL: ${{ matrix.experimental == true }}
+        MATRIX_PHP_VERSION: ${{ matrix.php-version }}
+        MATRIX_OPERATING_SYSTEM: ${{ matrix.operating-system }}
+      run: |
+        if [ "$EXPERIMENTAL" = "true" ]; then
+          {
+            echo "<h2>⚠️ Experimental PHP $MATRIX_PHP_VERSION (not blocking)</h2>"
+            echo "<p>Future PHP version from php-version-experimental: failures here do not fail the run. Composer ignores the upper PHP bound of the packages.</p>"
+          } >> $GITHUB_STEP_SUMMARY
+        fi
+
+        icon() { if [[ "$1" == "success" ]]; then echo "✅"; elif [[ "$1" == "skipped" || "$1" == "not set up" ]]; then echo "⏭️"; else echo "❌"; fi; }
+        # no test tool in composer.json: the test step is skipped on purpose
+        [ "$TEST_TOOL" = "none" ] && PHPUNIT_RESULT="not set up"
+        row() { echo "<tr><td><b>$1</b></td><td>$(icon $2) $2</td></tr>"; }
+
+        cat >> $GITHUB_STEP_SUMMARY << EOF
+        <h2>PHP CI Results: $MATRIX_OPERATING_SYSTEM / PHP $MATRIX_PHP_VERSION$( [ "$EXPERIMENTAL" = "true" ] && echo ' (experimental)' )</h2>
+        <table>
+          <thead>
+            <tr><th>Check</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            $(row "composer audit" "$COMPOSER_AUDIT_RESULT")
+            $(row "phpcs"    "$PHPCS_RESULT")
+            $(row "phan"     "$PHAN_RESULT")
+            $(row "phpstan"  "$PHPSTAN_RESULT")
+            $(row "phpunit"  "$PHPUNIT_RESULT")
+            $( [ -n "$COVERAGE_MINIMUM" ] && [ "$TEST_TOOL" != "none" ] && row "coverage ≥ $COVERAGE_MINIMUM%${COVERAGE_VALUE:+ ($COVERAGE_VALUE%)}" "${COVERAGE_RESULT:-skipped}" )
+          </tbody>
+        </table>
+
+        <details>
+          <summary>Run details</summary>
+
+        | Input | Value |
+        | --- | --- |
+        | PHP version | \`${{ inputs.php-version }}\` |
+        | PHP version experimental | \`${{ inputs.php-version-experimental || '(none)' }}\` |
+        | This job | \`$MATRIX_OPERATING_SYSTEM\` / PHP \`$MATRIX_PHP_VERSION\`$( [ "$EXPERIMENTAL" = "true" ] && echo ' (experimental, not blocking)' ) |
+        | Test tool | \`$TEST_TOOL\`${TEST_TOOL_VERSION:+ (\`$TEST_TOOL_VERSION\`)} (from composer.json) |
+        | Test arguments | \`${{ inputs.test-arguments || '(none)' }}\` |
+        | Coverage minimum | ${COVERAGE_MINIMUM:+\`$COVERAGE_MINIMUM%\` from $COVERAGE_SOURCE}${COVERAGE_MINIMUM:-not set} |
+        | Dependencies | ${INSTALL_MODE:-not installed} |
+        | Operating system | \`${{ inputs.operating-system }}\` |
+        | Phan disabled | \`${{ inputs.disable-phan }}\` |
+        | Tools (setup-php) | \`${{ steps.setup-php-tools.outputs.tools }}\` |
+        | Tools (external setup) | \`${{ inputs.external-tool-setup && needs.setup.outputs.php-tools-key || 'not used' }}\` |
+        | Tools (fallback download) | \`${{ steps.setup-php-check.outputs.missing || 'not used' }}\` |
+        | Composer directory | \`${{ inputs.composer-directory }}\` |
+        | Source directory | \`${{ inputs.source-directory }}\` |
+
+        </details>
+        EOF
+
+        if [ -f "$COMPOSER_AUDIT_FILE" ] && jq empty "$COMPOSER_AUDIT_FILE" 2>/dev/null; then
+          {
+            echo "<h3>Composer Audit</h3>"
+            echo ""
+            PACKAGES_AUDITED=$(jq -r '.metadata["packages-audited"] // "?"' "$COMPOSER_AUDIT_FILE")
+            ADVISORIES_COUNT=$(jq -r '.metadata["packages-with-advisories"] // 0' "$COMPOSER_AUDIT_FILE")
+            echo "| Packages audited | With advisories |"
+            echo "| --- | --- |"
+            echo "| $PACKAGES_AUDITED | $ADVISORIES_COUNT |"
+            echo ""
+            ADVISORY_ROWS=$(jq -r '
+              .packages[]
+              | select(.advisories and (.advisories | length) > 0)
+              | .name as $name | .version as $ver
+              | .advisories[]
+              | "| \($name) | \($ver) | \(.cve // "N/A") | \(.title) |"
+            ' "$COMPOSER_AUDIT_FILE" 2>/dev/null || true)
+            if [ -n "$ADVISORY_ROWS" ]; then
+              echo "| Package | Version | CVE | Title |"
+              echo "| --- | --- | --- | --- |"
+              echo "$ADVISORY_ROWS"
+              echo ""
+            fi
+            echo "<details><summary>Full audit output</summary>"
+            echo ""
+            echo '```json'
+            cat "$COMPOSER_AUDIT_FILE"
+            echo '```'
+            echo ""
+            echo "</details>"
+          } >> $GITHUB_STEP_SUMMARY
+        fi
+
+        if [ -f phpunit-junit.log ]; then
+          {
+            echo "<h3>PHPUnit Test Results</h3>"
+            echo ""
+            # Extract totals from the top-level testsuite element (first testsuite line)
+            JUNIT_LINE=$(grep -m1 '<testsuite ' phpunit-junit.log)
+            TESTS=$(echo "$JUNIT_LINE"      | grep -oP 'tests="\K[0-9]+')
+            ASSERTIONS=$(echo "$JUNIT_LINE" | grep -oP 'assertions="\K[0-9]+')
+            ERRORS=$(echo "$JUNIT_LINE"     | grep -oP 'errors="\K[0-9]+')
+            FAILURES=$(echo "$JUNIT_LINE"   | grep -oP 'failures="\K[0-9]+')
+            SKIPPED=$(echo "$JUNIT_LINE"    | grep -oP 'skipped="\K[0-9]+')
+            TIME=$(echo "$JUNIT_LINE"       | grep -oP 'time="\K[0-9]+\.[0-9]+')
+            PASSED=$(( TESTS - ERRORS - FAILURES - SKIPPED ))
+            test_icon() {
+              if [ "$1" -gt 0 ]; then echo "❌"; else echo "✅"; fi
+            }
+            echo "| Metric | Value |"
+            echo "| --- | --- |"
+            echo "| Tests | $TESTS |"
+            echo "| Passed | $PASSED |"
+            echo "| Assertions | $ASSERTIONS |"
+            echo "| Skipped | $(test_icon "${SKIPPED:-0}") ${SKIPPED:-0} |"
+            echo "| Failures | $(test_icon "${FAILURES:-0}") ${FAILURES:-0} |"
+            echo "| Errors | $(test_icon "${ERRORS:-0}") ${ERRORS:-0} |"
+            echo "| Time | ${TIME}s |"
+            echo ""
+          } >> $GITHUB_STEP_SUMMARY
+        fi
+
+        if [ -f phpunit-coverage.txt ]; then
+          {
+            echo "<h3>Code Coverage</h3>"
+            echo ""
+            echo "| Metric | Coverage | Status |"
+            echo "| --- | --- | --- |"
+            grep -E '^\s+(Classes|Methods|Lines):' phpunit-coverage.txt | head -3 | while IFS= read -r line; do
+              name=$(echo "$line" | sed 's/^[[:space:]]*//' | cut -d: -f1)
+              value=$(echo "$line" | cut -d: -f2- | sed 's/^[[:space:]]*//')
+              pct=$(echo "$value" | grep -oE '[0-9]+\.[0-9]+' | head -1)
+              circle=$(awk -v p="$pct" 'BEGIN { if (p+0 == 100) print "🟢"; else if (p+0 >= 60) print "🟠"; else print "🔴" }')
+              echo "| $name | $value | $circle |"
+            done
+            echo ""
+            echo "<details><summary>Full coverage report</summary>"
+            echo ""
+            echo '```'
+            cat phpunit-coverage.txt
+            echo '```'
+            echo ""
+            echo "</details>"
+          } >> $GITHUB_STEP_SUMMARY
+        fi
+
+        if [ -f phpunit-openclover.xml ]; then
+          if [ -f code-coverage-summary.md ]; then
+            cat code-coverage-summary.md >> $GITHUB_STEP_SUMMARY
+          fi
+          if [ -f code-coverage-details.md ]; then
+            cat code-coverage-details.md >> $GITHUB_STEP_SUMMARY
+          fi
+        fi
+
+    # experimental PHP version failed: the job does not fail the run (continue-on-error), so make it visible
+    - name: Experimental PHP version result
+      if: ${{ always() && matrix.experimental == true }}
+      env:
+        JOB_STATUS: ${{ job.status }}
+        MATRIX_PHP_VERSION: ${{ matrix.php-version }}
+      run: |
+        if [ "$JOB_STATUS" = "success" ]; then
+          echo "✅ Experimental PHP $MATRIX_PHP_VERSION passed"
+          echo "<p>✅ Experimental PHP $MATRIX_PHP_VERSION passed all checks</p>" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "::warning::Experimental PHP $MATRIX_PHP_VERSION: checks or tests failed ($JOB_STATUS), not blocking the run"
+          echo "<p>⚠️ Experimental PHP $MATRIX_PHP_VERSION: checks or tests failed ($JOB_STATUS), this does not fail the run</p>" >> $GITHUB_STEP_SUMMARY
+        fi
+
+# __END__
