@@ -26,7 +26,8 @@
     "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {
-		"php": ">=8.2"
+		"php": ">=8.2",
+		"ext-curl": "*"
 	},
     "archive": {
         "exclude": ["/test/", "/test/*", "/phpstan.neon", "/psalm.xml", "/.phan/", "/.vscode/", "/phpunit.xml"]
