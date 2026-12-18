@@ -21,7 +21,7 @@ jobs:
   # static checks (phpcs, phan, phpstan), composer audit and tests on every supported PHP version,
   # PHPUnit version picked by composer per PHP version (require-dev),
   # coverage minimum from composer.json (extra.ci.coverage-minimum)
-  php:
+  checks-and-tests:
     name: PHP checks and tests
     uses: ./.github/workflows/php-static-checks-and-tests.yml
     with:
@@ -35,9 +35,9 @@ jobs:
 
   # live tests against the AWS AGCOD sandbox (gamma), once and only after the checks passed,
   # skipped if the sandbox secrets are not set (eg pull requests from forks)
-  sandbox:
+  sandbox-tests:
     name: AWS sandbox tests
-    needs: php
+    needs: checks-and-tests
     runs-on: ubuntu-latest
     # never run two sandbox jobs at the same time (AWS throttling)
     concurrency:
