@@ -12,6 +12,9 @@
 	<!-- default folder to scan if no file/folder is given on the command line -->
 	<file>src</file>
 
+	<!-- Slevomat coding standard from composer (vendor), also for a phpcs phar (CI) -->
+	<config name="installed_paths" value="vendor/slevomat/coding-standard"/>
+
 	<rule ref="PSR1"/>
 	<rule ref="PSR12">
 		<!-- turn off white space check for tab -->
@@ -25,4 +28,8 @@
 			<property name="tabIndent" value="true"/>
 		</properties>
 	</rule>
+	<!-- built-in functions fully qualified (\strlen): PHP 8.4+ compiles unqualified calls of some
+	functions in a namespace with a runtime check for a namespaced function of the same name,
+	an extra branch that tests can never reach -->
+	<rule ref="SlevomatCodingStandard.Namespaces.FullyQualifiedGlobalFunctions"/>
 </ruleset>

@@ -255,7 +255,11 @@ Run `composer install` to set up the tools, `phive install` is only needed for I
 phpcs config is stored in `phpcs.xml` and should be picked up by the standard tools
 
 * we use tabs instead of spaces for indents, the rest is standard PSR1+PSR12
-* `composer format-check` checks, `composer format` fixes
+* built-in functions are called fully qualified (`\strlen()`, `\in_array()`, Slevomat
+  `FullyQualifiedGlobalFunctions`): in a namespace, PHP 8.4+ compiles unqualified calls of some functions
+  with an extra runtime check that tests can never reach. `composer format` adds the `\` automatically
+* `composer format-check` checks, `composer format` fixes; run phpcs from the repository root, the Slevomat
+  standard is registered with a path relative to it (`installed_paths` in `phpcs.xml`)
 
 ### Static analysis
 

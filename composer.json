@@ -39,7 +39,8 @@
 		"phpstan/phpdoc-parser": "^2.0",
 		"phpstan/phpstan-deprecation-rules": "^2.0",
         "phpunit/phpunit": "^11.5 || ^12.5 || ^13.0",
-        "squizlabs/php_codesniffer": "^4.0"
+        "squizlabs/php_codesniffer": "^4.0",
+        "slevomat/coding-standard": "^8.32"
     },
     "scripts": {
         "format-check": "vendor/bin/phpcs",
@@ -84,6 +85,12 @@
     "extra": {
         "ci": {
             "coverage-minimum": 100
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "phpstan/extension-installer": true,
+            "dealerdirect/phpcodesniffer-composer-installer": false
         }
     }
 }
