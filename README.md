@@ -300,7 +300,7 @@ Run from the base folder via composer (or the same named `make` targets):
 | `composer test-sandbox` | only the live AWS sandbox tests (group `sandbox`), needs `test/.env` with sandbox credentials, slow |
 | `composer coverage` | all tests with line coverage, fails below 100% |
 | `composer coverage-report` | line coverage HTML report in `build/coverage-report` |
-| `composer coverage-branch` | branch and path coverage HTML in `build/coverage-branch` (Xdebug only) |
+| `composer coverage-branch` | branch and path coverage HTML in `build/coverage-branch` (Xdebug only), fails below 100% branch coverage |
 | `composer mutation` | mutation testing with Infection, fails below 100% MSI, report in `build/infection` |
 
 Sandbox tests are skipped if `test/.env` cannot be read, see `test/.env.example`.
@@ -377,6 +377,7 @@ GitHub Actions (`.github/workflows/ci.yml`):
 
 * PHP checks and tests: phpcs, phan, phpstan, composer audit and the tests (without the sandbox group) on
   PHP 8.2 to 8.5, PHP 8.6 experimental (not blocking); line coverage must be at least
-  `extra.ci.coverage-minimum` in `composer.json`
+  `extra.ci.coverage-minimum` in `composer.json`, branch coverage at least `extra.ci.branch-coverage-minimum`
+  (needs a version of the shared workflow with branch coverage support)
 * Mutation tests: Infection on PHP 8.5
 * AWS sandbox tests: once, after the checks, skipped if the sandbox secrets are not set
