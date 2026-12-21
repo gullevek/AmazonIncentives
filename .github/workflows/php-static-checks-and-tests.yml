@@ -86,7 +86,12 @@ on:
         type: string
         required: false
         default: ''
-        description: 'Optional minimum line coverage in percent (e.g. "100" or "85.5"), the job fails if the line coverage is lower; overrides extra.ci.coverage-minimum in composer.json; empty: the composer.json value, if not set there no check'
+        description: 'Optional minimum line coverage in percent (e.g. "100" or "85.5"), the job fails if the line coverage is lower; overrides extra.ci.coverage-minimum in composer.json; "off": no check, also if composer.json sets one; empty: the composer.json value, if not set there no check'
+      branch-coverage-minimum:
+        type: string
+        required: false
+        default: ''
+        description: 'Optional minimum branch coverage in percent (e.g. "100"), the tests then run with path coverage (Xdebug, slower) and the job fails if the branch coverage is lower; overrides extra.ci.branch-coverage-minimum in composer.json; "off": no check and no path coverage, also if composer.json sets one; empty: the composer.json value, if not set there no check'
       composer-directory:
         type: string
         required: false
@@ -114,13 +119,15 @@ jobs:
       test-tool: ${{ steps.composer-json.outputs.test-tool }}
       coverage-minimum: ${{ steps.composer-json.outputs.coverage-minimum }}
       coverage-minimum-source: ${{ steps.composer-json.outputs.coverage-minimum-source }}
+      branch-coverage-minimum: ${{ steps.composer-json.outputs.branch-coverage-minimum }}
+      branch-coverage-minimum-source: ${{ steps.composer-json.outputs.branch-coverage-minimum-source }}
     steps:
     # composer.json (test tool, extra.ci settings) and the test tool configuration files
     - name: Checkout code
       uses: actions/checkout@v7
     # test tool from composer.json (require-dev or require), no test tool: the test step is skipped,
     # but a configuration file of a test tool without the tool in composer.json is an error;
-    # extra.ci in composer.json holds project settings (coverage-minimum)
+    # extra.ci in composer.json holds project settings (coverage-minimum, branch-coverage-minimum)
     - name: Check composer.json
       id: composer-json
       env:
@@ -128,6 +135,7 @@ jobs:
         IN_PHPUNIT_VERSION: ${{ inputs.phpunit-version }}
         IN_PHPUNIT_ARGUMENTS: ${{ inputs.phpunit-arguments }}
         IN_COVERAGE_MINIMUM: ${{ inputs.coverage-minimum }}
+        IN_BRANCH_COVERAGE_MINIMUM: ${{ inputs.branch-coverage-minimum }}
       run: |
         ERRORS=0
         err() { echo "::error::$1"; ERRORS=$((ERRORS + 1)); }
@@ -173,24 +181,42 @@ jobs:
           fi
         fi
         echo "test-tool=$TEST_TOOL" >> "$GITHUB_OUTPUT"
-        # --- coverage minimum: input, else extra.ci.coverage-minimum in composer.json
-        COVERAGE_MINIMUM="$IN_COVERAGE_MINIMUM"
-        SOURCE="input"
-        if [ -z "$COVERAGE_MINIMUM" ]; then
-          COVERAGE_MINIMUM=$(jq -r '.extra.ci["coverage-minimum"] // empty | tostring' "$FILE")
-          SOURCE="composer.json (extra.ci.coverage-minimum)"
-        fi
-        if [ -n "$COVERAGE_MINIMUM" ]; then
-          if ! [[ "$COVERAGE_MINIMUM" =~ ^[0-9]+(\.[0-9]+)?$ ]] || awk -v m="$COVERAGE_MINIMUM" 'BEGIN { exit !(m + 0 > 100) }'; then
-            err "coverage-minimum '$COVERAGE_MINIMUM' from $SOURCE must be a number from 0 to 100 (percent)"
-          elif [ "$TEST_TOOL" = "none" ]; then
-            echo "::warning::coverage-minimum $COVERAGE_MINIMUM% from $SOURCE is set, but there is no test tool, it is not checked"
-          else
-            echo "Coverage minimum: $COVERAGE_MINIMUM% (from $SOURCE)"
+        # --- coverage minimums: input, else extra.ci.<name> in composer.json
+        # "off" (input or composer.json): no check, the input "off" also turns off a composer.json value
+        # $1 name (coverage-minimum, branch-coverage-minimum), $2 input value, $3 label for messages
+        coverage_minimum() {
+          local name="$1" minimum="$2" label="$3" source="input" composer_value
+          # "extra" or "extra.ci" can also be an empty array ("extra": []), "?" ignores the type error
+          composer_value=$(jq -r --arg name "$name" '(.extra.ci? // {})[$name]? // empty | tostring' "$FILE")
+          if [ -z "$minimum" ]; then
+            minimum="$composer_value"
+            source="composer.json (extra.ci.$name)"
           fi
-          echo "coverage-minimum=$COVERAGE_MINIMUM" >> "$GITHUB_OUTPUT"
-          echo "coverage-minimum-source=$SOURCE" >> "$GITHUB_OUTPUT"
-        fi
+          if [ -z "$minimum" ]; then
+            return
+          fi
+          if [ "$(tr '[:upper:]' '[:lower:]' <<< "$minimum")" = "off" ]; then
+            if [ "$source" = "input" ] && [ -n "$composer_value" ]; then
+              source="input, overrides $composer_value% from composer.json"
+            fi
+            echo "$label minimum: off (from $source)"
+            # no value: the check steps (and path coverage) do not run, only shown in the summary
+            echo "$name-source=off ($source)" >> "$GITHUB_OUTPUT"
+            return
+          fi
+          if ! [[ "$minimum" =~ ^[0-9]+(\.[0-9]+)?$ ]] || awk -v m="$minimum" 'BEGIN { exit !(m + 0 > 100) }'; then
+            err "$name '$minimum' from $source must be a number from 0 to 100 (percent)"
+          elif [ "$TEST_TOOL" = "none" ]; then
+            echo "::warning::$name $minimum% from $source is set, but there is no test tool, it is not checked"
+          else
+            echo "$label minimum: $minimum% (from $source)"
+          fi
+          echo "$name=$minimum" >> "$GITHUB_OUTPUT"
+          echo "$name-source=$source" >> "$GITHUB_OUTPUT"
+        }
+        coverage_minimum coverage-minimum "$IN_COVERAGE_MINIMUM" "Coverage"
+        # branch coverage: the tests run with --path-coverage (Xdebug), slower
+        coverage_minimum branch-coverage-minimum "$IN_BRANCH_COVERAGE_MINIMUM" "Branch coverage"
         exit $(( ERRORS > 0 ))
     - name: Set matrix values
       id: set-matrix
@@ -693,6 +719,7 @@ jobs:
       env:
         COMPOSER_DIRECTORY: ${{ inputs.composer-directory }}
         TEST_ARGUMENTS: ${{ inputs.test-arguments }}
+        BRANCH_COVERAGE_MINIMUM: ${{ needs.setup.outputs.branch-coverage-minimum }}
       run: |
         # version picked by composer for this PHP version
         DIR="${COMPOSER_DIRECTORY%/}"
@@ -708,6 +735,16 @@ jobs:
         echo "version=$VERSION_LINE" >> "$GITHUB_OUTPUT"
         # extra arguments, split at spaces
         read -r -a EXTRA_ARGS <<< "$TEST_ARGUMENTS"
+        # branch coverage minimum: path coverage (branches in the reports), only with Xdebug
+        COVERAGE_ARGS=()
+        if [ -n "$BRANCH_COVERAGE_MINIMUM" ]; then
+          if ! php -r 'exit(extension_loaded("xdebug") ? 0 : 1);'; then
+            echo "::error::branch-coverage-minimum is set, branch coverage needs Xdebug (coverage: xdebug in setup-php)"
+            exit 1
+          fi
+          COVERAGE_ARGS+=(--path-coverage)
+          echo "Path coverage on (branch-coverage-minimum $BRANCH_COVERAGE_MINIMUM%)"
+        fi
         # PHPUnit before 12 has no openclover report
         if [ "${PHPUNIT_MAJOR:-0}" -lt 12 ]; then
           "$PHPUNIT" --colors=never \
@@ -715,6 +752,7 @@ jobs:
             --coverage-text=phpunit-coverage.txt \
             --coverage-clover=phpunit-openclover.xml \
             --log-junit=phpunit-junit.log \
+            "${COVERAGE_ARGS[@]}" \
             "${EXTRA_ARGS[@]}"
         else
           "$PHPUNIT" --colors=never \
@@ -724,6 +762,7 @@ jobs:
             --coverage-openclover=phpunit-openclover.xml \
             --log-junit=phpunit-junit.log \
             --log-otr=phpunit-otr.log \
+            "${COVERAGE_ARGS[@]}" \
             "${EXTRA_ARGS[@]}"
         fi
 
@@ -753,6 +792,32 @@ jobs:
         fi
         echo "✅ Line coverage $LINES% (minimum $COVERAGE_MINIMUM%)"
 
+    # branch-coverage-minimum: branch coverage from the text report of the phpunit step (with --path-coverage)
+    - name: Check branch coverage minimum
+      id: branch-coverage-minimum
+      # value checked in the setup job (input, else extra.ci.branch-coverage-minimum in composer.json)
+      if: ${{ always() && needs.setup.outputs.branch-coverage-minimum != '' && (steps.run-phpunit.outcome == 'success' || steps.run-phpunit.outcome == 'failure') }}
+      env:
+        BRANCH_COVERAGE_MINIMUM: ${{ needs.setup.outputs.branch-coverage-minimum }}
+      run: |
+        if [ ! -f phpunit-coverage.txt ]; then
+          echo "::error::No coverage report (phpunit-coverage.txt), branch-coverage-minimum can not be checked"
+          exit 1
+        fi
+        BRANCHES_ROW=$(grep -E '^[[:space:]]*Branches:' phpunit-coverage.txt | head -n 1 || true)
+        BRANCHES=$(grep -oE '[0-9]+(\.[0-9]+)?%' <<< "$BRANCHES_ROW" | head -n 1 || true)
+        BRANCHES="${BRANCHES%\%}"
+        if [ -z "$BRANCHES" ]; then
+          echo "::error::No branch coverage found in phpunit-coverage.txt (needs --path-coverage with Xdebug)"
+          exit 1
+        fi
+        echo "coverage=$BRANCHES" >> "$GITHUB_OUTPUT"
+        if awk -v c="$BRANCHES" -v m="$BRANCH_COVERAGE_MINIMUM" 'BEGIN { exit !(c + 0 < m + 0) }'; then
+          echo "::error::Branch coverage $BRANCHES% is below the minimum $BRANCH_COVERAGE_MINIMUM%"
+          exit 1
+        fi
+        echo "✅ Branch coverage $BRANCHES% (minimum $BRANCH_COVERAGE_MINIMUM%)"
+
     - name: Code Coverage Summary Report
       if: ${{ hashFiles('phpunit-openclover.xml') != '' }}
       uses: saschanowak/CloverCodeCoverageSummary@1.1.1
@@ -772,6 +837,10 @@ jobs:
         COVERAGE_VALUE: ${{ steps.coverage-minimum.outputs.coverage }}
         COVERAGE_MINIMUM: ${{ needs.setup.outputs.coverage-minimum }}
         COVERAGE_SOURCE: ${{ needs.setup.outputs.coverage-minimum-source }}
+        BRANCH_COVERAGE_RESULT: ${{ steps.branch-coverage-minimum.outcome }}
+        BRANCH_COVERAGE_VALUE: ${{ steps.branch-coverage-minimum.outputs.coverage }}
+        BRANCH_COVERAGE_MINIMUM: ${{ needs.setup.outputs.branch-coverage-minimum }}
+        BRANCH_COVERAGE_SOURCE: ${{ needs.setup.outputs.branch-coverage-minimum-source }}
         INSTALL_MODE: ${{ steps.composer-install.outputs.mode }}
         TEST_TOOL: ${{ needs.setup.outputs.test-tool }}
         TEST_TOOL_VERSION: ${{ steps.run-phpunit.outputs.version }}
@@ -791,6 +860,13 @@ jobs:
         [ "$TEST_TOOL" = "none" ] && PHPUNIT_RESULT="not set up"
         row() { echo "<tr><td><b>$1</b></td><td>$(icon $2) $2</td></tr>"; }
 
+        # coverage minimums for the run details: value and source, "off (...)" or not set
+        coverage_text() {
+          if [ -n "$1" ]; then echo "\`$1%\` from $2"; else echo "${2:-not set}"; fi
+        }
+        COVERAGE_TEXT=$(coverage_text "$COVERAGE_MINIMUM" "$COVERAGE_SOURCE")
+        BRANCH_COVERAGE_TEXT=$(coverage_text "$BRANCH_COVERAGE_MINIMUM" "$BRANCH_COVERAGE_SOURCE")
+
         cat >> $GITHUB_STEP_SUMMARY << EOF
         <h2>PHP CI Results: $MATRIX_OPERATING_SYSTEM / PHP $MATRIX_PHP_VERSION$( [ "$EXPERIMENTAL" = "true" ] && echo ' (experimental)' )</h2>
         <table>
@@ -804,6 +880,7 @@ jobs:
             $(row "phpstan"  "$PHPSTAN_RESULT")
             $(row "phpunit"  "$PHPUNIT_RESULT")
             $( [ -n "$COVERAGE_MINIMUM" ] && [ "$TEST_TOOL" != "none" ] && row "coverage ≥ $COVERAGE_MINIMUM%${COVERAGE_VALUE:+ ($COVERAGE_VALUE%)}" "${COVERAGE_RESULT:-skipped}" )
+            $( [ -n "$BRANCH_COVERAGE_MINIMUM" ] && [ "$TEST_TOOL" != "none" ] && row "branch coverage ≥ $BRANCH_COVERAGE_MINIMUM%${BRANCH_COVERAGE_VALUE:+ ($BRANCH_COVERAGE_VALUE%)}" "${BRANCH_COVERAGE_RESULT:-skipped}" )
           </tbody>
         </table>
 
@@ -817,7 +894,8 @@ jobs:
         | This job | \`$MATRIX_OPERATING_SYSTEM\` / PHP \`$MATRIX_PHP_VERSION\`$( [ "$EXPERIMENTAL" = "true" ] && echo ' (experimental, not blocking)' ) |
         | Test tool | \`$TEST_TOOL\`${TEST_TOOL_VERSION:+ (\`$TEST_TOOL_VERSION\`)} (from composer.json) |
         | Test arguments | \`${{ inputs.test-arguments || '(none)' }}\` |
-        | Coverage minimum | ${COVERAGE_MINIMUM:+\`$COVERAGE_MINIMUM%\` from $COVERAGE_SOURCE}${COVERAGE_MINIMUM:-not set} |
+        | Coverage minimum | $COVERAGE_TEXT |
+        | Branch coverage minimum | $BRANCH_COVERAGE_TEXT |
         | Dependencies | ${INSTALL_MODE:-not installed} |
         | Operating system | \`${{ inputs.operating-system }}\` |
         | Phan disabled | \`${{ inputs.disable-phan }}\` |
@@ -898,7 +976,8 @@ jobs:
             echo ""
             echo "| Metric | Coverage | Status |"
             echo "| --- | --- | --- |"
-            grep -E '^\s+(Classes|Methods|Lines):' phpunit-coverage.txt | head -3 | while IFS= read -r line; do
+            # Paths and Branches only with path coverage (branch-coverage-minimum)
+            grep -E '^\s+(Classes|Methods|Paths|Branches|Lines):' phpunit-coverage.txt | head -5 | while IFS= read -r line; do
               name=$(echo "$line" | sed 's/^[[:space:]]*//' | cut -d: -f1)
               value=$(echo "$line" | cut -d: -f2- | sed 's/^[[:space:]]*//')
               pct=$(echo "$value" | grep -oE '[0-9]+\.[0-9]+' | head -1)

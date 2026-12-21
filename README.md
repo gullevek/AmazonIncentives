@@ -392,6 +392,7 @@ GitHub Actions (`.github/workflows/ci.yml`):
 * PHP checks and tests: phpcs, phan, phpstan, composer audit and the tests (without the sandbox group) on
   PHP 8.2 to 8.5, PHP 8.6 experimental (not blocking); line coverage must be at least
   `extra.ci.coverage-minimum` in `composer.json`, branch coverage at least `extra.ci.branch-coverage-minimum`
-  (needs a version of the shared workflow with branch coverage support)
+  (the tests then run with path coverage, slower); a minimum can be turned off with `off` (in `composer.json`
+  or as input of the shared workflow)
 * Mutation tests: Infection on PHP 8.5
 * AWS sandbox tests: once, after the checks, skipped if the sandbox secrets are not set
