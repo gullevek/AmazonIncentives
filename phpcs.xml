@@ -1,8 +1,11 @@
 <?xml version="1.0"?>
 <ruleset name="MyStandard">
 	<description>PSR12 override rules (strict, standard). Switch spaces indent to tab.</description>
+	<!-- run parallel and use cache -->
+	<arg name="parallel" value="8"/>
+	<arg name="cache" value="tmp/phpcs.cache"/>
+	<!-- only check php files, show progress, colors and sniff codes, tab width 4 -->
 	<arg name="tab-width" value="4"/>
-		<!-- only check php files, show progress, colors and sniff codes -->
 	<arg name="extensions" value="php"/>
 	<arg value="psn"/>
 	<arg name="colors"/>
