@@ -1,7 +1,11 @@
-test/ export-ignore
-phpstan.neon	export-ignore
-phpunit.xml	export-ignore
-psalm.xml	export-ignore
-.phan/	export-ignore
-.*	export-ignore
-infection.json5	export-ignore
+# Composer package content (GitHub/Packagist dist archive via git archive):
+# everything is excluded, only the files below are included.
+# New development files are excluded automatically.
+/*		export-ignore
+# dot files separately: composer archive does not match them with /*
+/.*		export-ignore
+/src		-export-ignore
+/composer.json	-export-ignore
+/README.md	-export-ignore
+/CHANGELOG.md	-export-ignore
+/UPGRADE-2.0.md	-export-ignore

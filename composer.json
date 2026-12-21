@@ -29,9 +29,6 @@
 		"php": ">=8.2",
 		"ext-curl": "*"
 	},
-    "archive": {
-        "exclude": ["/test/", "/test/*", "/phpstan.neon", "/psalm.xml", "/.phan/", "/.vscode/", "/phpunit.xml"]
-    },
     "require-dev": {
         "gullevek/dotenv": "^3.0",
         "phan/phan": "^6.0",
