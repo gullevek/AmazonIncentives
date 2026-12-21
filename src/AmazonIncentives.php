@@ -5,6 +5,8 @@
  * Amazon Gift Code on Demand
  */
 
+declare(strict_types=1);
+
 namespace gullevek\AmazonIncentives;
 
 use gullevek\AmazonIncentives\AWS\AWS;
@@ -271,36 +273,18 @@ final class AmazonIncentives
 		return new AWS($this->config, $this->client);
 	}
 
-	/**
-	 * Decodes the Exception message body
-	 * Returns an array with code (Amazon error codes), type (Amazon error info)
-	 * message (Amazon returned error message string)
-	 *
-	 * @param  string $message Exception message json string
-	 * @return array<mixed>    Decoded with code, type, message fields
-	 *
-	 * @deprecated use \gullevek\AmazonIncentives\Exceptions\AmazonErrors::decodeExceptionMessage()
-	 */
-	public static function decodeExceptionMessage(string $message): array
-	{
-		\trigger_error(
-			'Method decodeExceptionMessage(string $message) is deprecated, use '
-			. '\gullevek\AmazonIncentives\Exceptions\AmazonErrors::decodeExceptionMessage()',
-			E_USER_DEPRECATED
-		);
-		return AmazonErrors::decodeExceptionMessage($message);
-	}
-
 	// *********************************************************************
 	// PUBLIC TEST METHODS
 	// *********************************************************************
 
 	/**
-	 * Prints out ENV, CONFIG and KEY data
-	 * This is for debug only, this will print out secrets.
-	 * Use with care
+	 * DEBUG ONLY: returns $_ENV, the configuration (with the secret key) and the access key.
+	 * Never log, output or store the result: it contains the secret key and all other
+	 * values of $_ENV. Not part of the regular API, editors (eg PhpStorm) mark calls of it.
 	 *
-	 * @return array<mixed>
+	 * @internal debug helper, returns secrets
+	 *
+	 * @return array<mixed> ENV: $_ENV, CONFIG: Config object, KEY: access key
 	 */
 	public function checkMe(): array
 	{

@@ -206,8 +206,6 @@ The decoded array:
 
 `status`, `code` and `type` must be checked on a failure.
 
-`AmazonIncentives::decodeExceptionMessage()` still works, but is deprecated.
-
 Invalid timeouts throw an `InvalidArgumentException` instead, see [Settings in code](#settings-in-code).
 
 ## Error codes
@@ -242,7 +240,8 @@ With `AWS_DEBUG=1` (or debug set in code) a debug log is collected, handled by
 > end users, and do not keep debug on in production.
 
 `AmazonIncentives::checkMe()` returns `$_ENV`, the configuration and the access key: for debugging only,
-it contains the secret key.
+it contains the secret key. Never log or output the result. It is marked `@internal`, editors like PhpStorm
+mark calls of it.
 
 ## Testing your integration
 

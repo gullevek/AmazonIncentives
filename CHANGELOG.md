@@ -53,6 +53,7 @@ Breaking release, see [UPGRADE-2.0.md](UPGRADE-2.0.md) for the steps to upgrade 
 
 ### Changed
 
+- `AmazonIncentives::checkMe()` is marked `@internal`: a debug helper that returns the secret key and `$_ENV`
 - Minimum PHP version 8.2 (was 7.4), the curl extension is required in `composer.json`
 - Error code `E001` means malformed response data (missing field, wrong type, invalid status), the message names
   the field, eg `Invalid response: 'cardInfo.value.amount' is missing`
@@ -68,10 +69,7 @@ Breaking release, see [UPGRADE-2.0.md](UPGRADE-2.0.md) for the steps to upgrade 
   `getTimestamp()`, `getDateString()`, `getContentType()`; `buildHash()` is protected
 - `parseJsonResponse()` of `CreateResponse`, `CreateBalanceResponse` and `CancelResponse` is private, it is called
   by the constructor
-
-### Deprecated
-
-- `AmazonIncentives::decodeExceptionMessage()` (deprecated since 1.x) still works, use
+- `AmazonIncentives::decodeExceptionMessage()` (deprecated since 1.x), use
   `Exceptions\AmazonErrors::decodeExceptionMessage()`
 
 ### Development

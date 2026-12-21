@@ -67,8 +67,8 @@ try {
 }
 ```
 
-Use `AmazonErrors::decodeExceptionMessage()`, `AmazonIncentives::decodeExceptionMessage()` is deprecated and
-will be removed in a future major version.
+Use `AmazonErrors::decodeExceptionMessage()`: `AmazonIncentives::decodeExceptionMessage()` (deprecated since 1.x)
+is removed.
 
 ## 5. Removed public methods
 

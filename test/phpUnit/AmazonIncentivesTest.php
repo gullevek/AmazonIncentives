@@ -205,24 +205,6 @@ final class AmazonIncentivesTest extends TestCase
 		$this->assertSame('RefundedToPurchaser', $response->getCardStatus());
 	}
 
-	#[Test]
-	#[TestDox('Deprecated decodeExceptionMessage still works')]
-	public function testDecodeExceptionMessage(): void
-	{
-		$this->expectUserDeprecationMessage(
-			'Method decodeExceptionMessage(string $message) is deprecated, use '
-			. '\gullevek\AmazonIncentives\Exceptions\AmazonErrors::decodeExceptionMessage()'
-		);
-		$error = AmazonErrors::getError(
-			error_status: 'ERROR',
-			error_code: '999',
-			error_type: 'TEST',
-			message: 'Test error',
-			_error_code: 1,
-		);
-		AmazonIncentives::decodeExceptionMessage($error->getMessage());
-	}
-
 	/**
 	 * @return array<string,array{env_folder:?string,parameters:?array<string,mixed>}>
 	 */
