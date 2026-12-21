@@ -301,9 +301,24 @@ Run from the base folder via composer (or the same named `make` targets):
 | `composer coverage-report` | line coverage HTML report in `build/coverage-report` |
 | `composer coverage-branch` | branch and path coverage HTML in `build/coverage-branch` (Xdebug only), fails below 100% branch coverage |
 | `composer mutation` | mutation testing with Infection, fails below 100% MSI, report in `build/infection` |
+| `make test-all` | tests (without sandbox) on all supported PHP versions, see below |
+| `make lint-all` | PHP syntax check of `src` and `test` (php-parallel-lint) on all supported PHP versions |
+| `make php-versions` | list the PHP versions for `test-all`/`lint-all` and how they run |
 
 Sandbox tests are skipped if `test/.env` cannot be read, see `test/.env.example`.
 Direct call: `vendor/bin/phpunit --exclude-group sandbox` or `vendor/bin/phpunit --group sandbox`
+
+Supported are PHP 8.2 to 8.5, PHP 8.6 is tested as experimental. `make test-all` and `make lint-all`
+(`test/php-versions.sh`) run on every PHP version that matches `require.php` in `composer.json`:
+
+* a local `php<major>.<minor>` binary (eg `/usr/bin/php8.2`) is used if it exists, else the docker image
+  `php:<major>.<minor>-cli` if docker is available, else the version is skipped
+* the dependencies are resolved per version in `build/php-<version>` (eg PHPUnit 11 for PHP 8.2), `vendor/` and
+  `composer.lock` of the project are not changed; the copy contains the tracked and the new (not ignored) files
+* `lint-all` runs php-parallel-lint with each PHP version, it checks with the PHP version that runs it
+* versions without the PHP extensions the tests need (eg `mbstring` is missing in the `php:8.6-cli` image) are skipped
+* settings: `PHP_MAX=8.4` (highest version), `PHP_VERSIONS="8.2 8.5"` (own list),
+  `PHP_RUNNER=docker` (only docker, `local`: only local binaries), eg `make test-all PHP_MAX=8.4`
 
 PHPUnit 11.5, 12.5 and 13 are supported (composer picks the newest one for the PHP version), so the tests
 can only use what all three have.
