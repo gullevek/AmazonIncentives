@@ -37,11 +37,19 @@
 		"phpstan/phpstan-deprecation-rules": "^2.0",
         "phpunit/phpunit": "^11.5 || ^12.5 || ^13.0",
         "squizlabs/php_codesniffer": "^4.0",
-        "slevomat/coding-standard": "^8.32"
+        "slevomat/coding-standard": "^8.32",
+        "php-parallel-lint/php-parallel-lint": "^1.4",
+        "php-parallel-lint/php-console-highlighter": "^1.0"
     },
     "scripts": {
+        "lint-syntax": "vendor/bin/parallel-lint src test",
         "format-check": "vendor/bin/phpcs",
         "format": "vendor/bin/phpcbf",
+        "lint": [
+            "@putenv PHAN_DISABLE_XDEBUG_WARN=1",
+            "vendor/bin/phan --progress-bar -C --analyze-twice",
+            "vendor/bin/phpstan analyze"
+        ],
         "phpstan": "vendor/bin/phpstan analyze",
         "phan": [
             "@putenv PHAN_DISABLE_XDEBUG_WARN=1",
@@ -70,6 +78,13 @@
             "Composer\\Config::disableProcessTimeout",
             "@putenv XDEBUG_MODE=coverage",
             "@php tools/infection --threads=max --no-progress"
+        ],
+        "check": [
+            "@format-check",
+            "@lint-syntax",
+            "@phan",
+            "@phpstan",
+            "@test"
         ]
     },
     "scripts-descriptions": {
