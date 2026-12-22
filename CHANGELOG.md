@@ -6,7 +6,7 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 For releases before 1.3.4 see the git tags.
 
-## [2.0.0] - unreleased
+## [2.0.0] - 2026-12-22
 
 Breaking release, see [UPGRADE-2.0.md](UPGRADE-2.0.md) for the steps to upgrade from 1.x.
 
