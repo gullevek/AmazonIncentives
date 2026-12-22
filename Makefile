@@ -28,7 +28,7 @@ format: ## Fix the code style (phpcbf)
 lint: lint-syntax lint-phan lint-phpstan ## Static analysis with phan and phpstan
 
 lint-syntax: ## PHP syntax check of all php files (parallel-lint)
-	composer run-script lint-syntax
+	composer run-script parallel-lint
 
 lint-phan: ## Static analysis with phan
 	composer run-script phan
