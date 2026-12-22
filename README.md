@@ -323,6 +323,39 @@ Supported are PHP 8.2 to 8.5, PHP 8.6 is tested as experimental. `make test-all`
 PHPUnit 11.5, 12.5 and 13 are supported (composer picks the newest one for the PHP version), so the tests
 can only use what all three have.
 
+### Browser tests
+
+Two scripts in `test/` run requests against the AWS sandbox and show the results as an HTML page, for checking
+by eye (the PHPUnit sandbox tests check the same with assertions):
+
+* `test/aws_read_env_tests.php`: shows `$_ENV` and `checkMe()`
+* `test/aws_gift_card_tests.php`: runs the tests given as `_GET` parameters, without parameters it only shows
+  a hint; the parameters can be combined:
+  * `info`: show `checkMe()` (same as `aws_read_env_tests.php`)
+  * `fund`: get the available funds
+  * `gift`: buy a gift card, cancel it, buy again with the same creation request id (refunded card), buy a new
+    one and buy again with its creation request id (same card)
+  * `mocks`: buy with the AWS sandbox codes `F0000` to `F5000` and compare status and error code with the
+    expected ones (`MOCK OK` / `MOCK FAILURE`)
+  * `debug`: also show the response objects and the debug log of errors
+  * `debug_mock`: also show the response objects and debug logs of the `mocks` tests
+
+They need `test/.env` with sandbox credentials (see `test/.env.example`) and write a log to
+`test/log/debug.<date time>.log` (the folder must exist and be writable, the logs are ignored by git).
+There are waits of 2 seconds between the requests (AWS throttling), `mocks` takes about 40 seconds.
+
+Run them with a web server that has `test/` as document root, eg the PHP built-in server:
+
+```sh
+cd test && php -S 127.0.0.1:8000
+```
+
+Then open eg `http://127.0.0.1:8000/aws_gift_card_tests.php?fund=1&gift=1`.
+
+> [!WARNING]
+> `aws_read_env_tests.php` and `info` show `$_ENV` with the secret key: only use them locally,
+> never on a web server that others can reach. `gift` buys (and cancels) gift cards in the sandbox account.
+
 ### Mutation testing
 
 [Infection](https://infection.github.io/) changes the code in `src/` in small ways (eg `===` to `!==`, removed calls)
